@@ -1,0 +1,79 @@
+/** The private Windows launcher starts this DSH profile over inherited pipes. */
+import { request } from 'node:http'
+import { createInterface } from 'node:readline'
+import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot'
+import { runProfile } from '@deepseek-ai/dsh/profile-boot'
+import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
+import { fileURLToPath } from 'node:url'
+
+const protocol = 'hoshiori-core/1'
+const input = createInterface({ input: process.stdin, crlfDelay: Infinity })
+const messages = input[Symbol.asyncIterator]()
+const send = (event) => process.stdout.write(`${protocol} ${JSON.stringify(event)}\n`)
+let stopping = false
+let shutdown
+let stopTimer
+
+function check(origin, headers) {
+  return new Promise((resolve, reject) => {
+    const check = request(origin, { headers, signal: AbortSignal.timeout(5000) }, response => {
+      response.resume()
+      resolve(response.statusCode)
+    })
+    check.on('error', reject)
+    check.end()
+  })
+}
+
+async function stop() {
+  stopping = true
+  stopTimer ??= setTimeout(() => process.exit(1), 6500).unref()
+  if (shutdown === undefined) return
+  await shutdown.shutdown(0)
+  input.close()
+  process.stdin.pause()
+  process.exit(0)
+}
+
+try {
+  const first = await messages.next()
+  if (first.done) throw new Error('Missing parent startup message')
+  const start = JSON.parse(first.value)
+  if (start?.protocol !== protocol || start.type !== 'start' || typeof start.secret !== 'string'
+    || !/^[A-Za-z0-9_-]{43}$/u.test(start.secret)
+    || typeof start.host !== 'string' || !/^127\.(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-4])(?:\.(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-4])){2}$/u.test(start.host)) throw new Error('Invalid parent startup message')
+  const watchParent = async () => {
+    const next = await messages.next()
+    if (!next.done) {
+      const message = JSON.parse(next.value)
+      if (message?.protocol !== protocol || message.type !== 'shutdown') throw new Error('Invalid parent control message')
+    }
+    await stop()
+  }
+  void watchParent().catch(() => { void stop() })
+  const application = await runProfile({
+    profile: 'web',
+    environment: loadLayeredEnv('hoshiori'),
+    patchFiles: [fileURLToPath(new URL('./desktop.patch.yml', import.meta.url))],
+    args: ['--no-open', '--host', start.host],
+  })
+  shutdown = application.shutdown
+  if (stopping) await stop()
+  await application.ctx.plugin(DesktopAuthentication, { readSecret: () => start.secret }).await()
+  const origin = new URL(application.ctx.webServer.getOrigin())
+  if (origin.protocol !== 'http:' || origin.hostname !== start.host || !origin.port) {
+    throw new Error('Unexpected Core listener')
+  }
+  const [anonymous, owner] = await Promise.all([
+    check(origin), check(origin, { cookie: `dsh-desktop-session=${start.secret}` }),
+  ])
+  if (anonymous !== 401 || owner !== 200) throw new Error(`Core readiness check failed (${anonymous}/${owner})`)
+  if (!stopping) send({ type: 'ready', port: Number(origin.port) })
+} catch (error) {
+  if (error instanceof Error) console.error(error.stack ?? error.message)
+  send({ type: 'failed' })
+  if (shutdown !== undefined) await shutdown.shutdown(1)
+  input.close()
+  process.stdin.pause()
+  process.exit(1)
+}

@@ -4,7 +4,7 @@
   flex-direction: column;
   height: 100%;
   min-width: 0;
-  background: var(--dsw-alias-bg-base);
+  background: var(--ho-orbit-canvas-bg, var(--dsw-alias-bg-base));
 }
 
 /* `conversation.hero.frame` contract on the home: layer decorations at negative z-index paint above this
@@ -28,6 +28,8 @@
   min-height: 76px;
   padding: 10px 28px 0 20px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+  background: var(--ho-header-glass-bg, transparent);
+  backdrop-filter: blur(16px) saturate(140%);
 }
 
 .header:where(:not(:has(.tabs))) {
@@ -42,6 +44,8 @@
   min-height: 0;
   padding-bottom: 0;
   border-bottom: none;
+  background: transparent;
+  backdrop-filter: none;
 }
 
 .headerBlank .headerCorner {
@@ -277,11 +281,11 @@
    this token sheet, so the selected state rides the business blue — the
    nearest semantic token that stays blue in both themes. */
 .tabActive {
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-brand-primary);
 }
 
 .tabActive::after {
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--ho-orbit-gradient, var(--dsw-alias-state-business-primary));
 }
 
 /* The More launcher centers its 22px box on the tab's 16px text line. */

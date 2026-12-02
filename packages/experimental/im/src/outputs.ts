@@ -38,7 +38,7 @@ const MAX_REACTION_EVENTS = 1000
 export interface ImOutputHost {
   chat(key: ImChatKey): ImChat | undefined
   /** The configured admission rule of a chat, whose `users` allowlist gates button clicks. */
-  source(id: string): ImSourceConfig | undefined
+  source(id: string, bot?: string): ImSourceConfig | undefined
   readonly history: Pick<ImHistory, 'get'>
 }
 
@@ -233,7 +233,7 @@ export class ImOutputRegistry implements ImOutputs {
     if (data.message.chat !== undefined && message.chat.ref.id !== data.message.chat.id) return
     const chat = this.deps.im.chat(message.chat.key)
     if (chat === undefined) return
-    const source = this.deps.im.source(chat.source)
+    const source = this.deps.im.source(chat.source, chat.bot)
     if (source === undefined) return
     if (!admitsChat(source, session.bot.id, chat.ref)) return
     if (!allows(source.users, user.id)) return
@@ -265,7 +265,7 @@ export class ImOutputRegistry implements ImOutputs {
     { chat: ImChat; message?: ImMessage; session?: SessionId } | undefined {
     const chat = this.deps.im.chat(ImChatKey(interaction.bot.id, interaction.chat.id))
     if (chat === undefined) return
-    const source = this.deps.im.source(chat.source)
+    const source = this.deps.im.source(chat.source, chat.bot)
     // The rule this chat was admitted by is gone (a config edit removed it), while its record survives in
     // `im_messages`. Refuse the interaction: skipping the allowlist there would let every member of the old chat press
     // a control the session still owns, `/stop` included.

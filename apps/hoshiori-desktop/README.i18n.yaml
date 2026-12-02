@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write apps/hoshiori-desktop/README.md
+/hoshiori-for-windows:
+  en: be99b4ebe46f3e99
+  zh: 2beaf94092a04930
+/hoshiori-for-windows/build-and-debug:
+  en: ded233d28dc8b008
+  zh: 02cef060f3535da8
+/hoshiori-for-windows/process-permissions:
+  en: e8bf8ca510903789
+  zh: efeb502290d3473f

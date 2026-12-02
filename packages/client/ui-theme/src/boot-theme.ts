@@ -12,8 +12,8 @@ import {
   type FontFamilies, type FontSizes, type ThemePreference,
 } from './theme-settings.ts'
 
-const LIGHT_BACKGROUND = '#fff'
-const DARK_BACKGROUND = '#151517'
+const LIGHT_BACKGROUND = '#f8f7fd'
+const DARK_BACKGROUND = '#131124'
 
 /** CSS that colors the document canvas before any script executes. */
 function bootThemeStyle(preference: ThemePreference): string {
@@ -39,6 +39,7 @@ function bootThemeBodyScript(preference: ThemePreference, fontSizes: FontSizes, 
     && matchMedia('(prefers-color-scheme: dark)').matches
   const dark = preference === 'dark' || systemDark
   document.documentElement.dataset.dsThemeSource = preference
+  document.body.dataset.hoTheme = dark ? 'dark' : 'light'
   document.body.toggleAttribute('data-ds-dark-theme', dark)${sizes}${families}
 })()`
 }

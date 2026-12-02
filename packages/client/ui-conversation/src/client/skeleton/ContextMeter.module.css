@@ -45,7 +45,7 @@
 
 .fill {
   fill: none;
-  stroke: var(--dsw-alias-label-tertiary);
+  stroke: var(--dsw-alias-brand-primary);
   stroke-width: 2;
   stroke-linecap: round;
 }

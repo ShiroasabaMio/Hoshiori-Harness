@@ -1,8 +1,12 @@
 .bubble {
   max-width: 100%;
-  background: var(--dsw-specific-bubble);
-  border-radius: var(--dsw-radius-xl);
-  padding: 10px 16px;
+  background: var(--ho-user-bubble-bg, var(--dsw-specific-bubble));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 0.5px solid var(--ho-user-bubble-border, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-xl) var(--dsw-radius-xl) var(--dsw-radius-sm) var(--dsw-radius-xl);
+  box-shadow: var(--ho-card-shadow, none);
+  padding: 11px 16px;
   font-size: var(--dsh-content-font-size, 14px);
   line-height: calc(22px + var(--dsh-content-font-delta, 0px));
   color: var(--dsw-alias-label-primary);

@@ -1,11 +1,11 @@
 {
-  "name": "DeepSeek Harness",
-  "short_name": "DSH",
+  "name": "Hoshiori (星織り)",
+  "short_name": "Hoshiori",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#F8F7FC",
+  "theme_color": "#8B78D6",
   "icons": [
     {
       "src": "icon-192.png",

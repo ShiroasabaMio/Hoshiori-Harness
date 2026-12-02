@@ -21,15 +21,14 @@
      its text alone, capped by the max-width below. */
   width: max-content;
   max-width: min(640px, calc(100vw - 48px));
-  padding: 12px 16px;
-  border-radius: var(--dsw-radius-lg);
-  /* The design platform's toast surface is dark in BOTH themes (bluish-800
-     light / bluish-750 dark), so the label and the action text below stay
-     fixed instead of flipping with the theme. */
-  background: var(--dsw-alias-toast-bg);
-  color: var(--dsw-alias-toast-label);
-  font-size: 14px;
-  line-height: 22px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  corner-shape: round;
+  /* Hoshiori HUD toast surface stays dark indigo in both palettes for crisp legibility. */
+  background: var(--ho-ticker-bg, var(--dsw-alias-toast-bg));
+  color: var(--ho-ticker-ink, var(--dsw-alias-toast-label));
+  font-size: 13.5px;
+  line-height: 20px;
   box-shadow: var(--dsw-shadow-lv3);
   transform: translateX(-50%);
   animation:

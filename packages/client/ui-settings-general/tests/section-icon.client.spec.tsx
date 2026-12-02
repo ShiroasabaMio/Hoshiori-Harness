@@ -79,5 +79,5 @@ it('renders a contributed section icon and restores the default after its plugin
   expect(general.querySelector('svg')?.getAttribute('data-icon')).toBe(fallback)
   await act(async () => { await plugin.dispose() })
   expect(screen.queryByRole('button', { name: 'Custom' })).toBeNull()
-  expect(c.ctx.slots.entries('settings.section.icon')).toHaveLength(0)
+  expect(c.ctx.slots.entries('settings.section.icon').filter(entry => entry.options.id === 'custom')).toHaveLength(0)
 }, 60_000)

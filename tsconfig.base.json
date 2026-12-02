@@ -43,6 +43,12 @@
       "@deepseek-ai/dsh-client-ui-entry-customization/src/*": ["./packages/client/ui-entry-customization/src/*"],
       "@deepseek-ai/dsh-im-bundle": ["./packages/experimental/im-bundle/src/index.ts"],
       "@deepseek-ai/dsh-im-bundle/src/*": ["./packages/experimental/im-bundle/src/*"],
+      "@deepseek-ai/dsh-hoshiori-onebot": ["./packages/experimental/hoshiori-onebot/src/index.ts"],
+      "@deepseek-ai/dsh-hoshiori-onebot/src/*": ["./packages/experimental/hoshiori-onebot/src/*"],
+      "@deepseek-ai/dsh-experimental-xingyao-core": ["./packages/experimental/xingyao-core/src/index.ts"],
+      "@deepseek-ai/dsh-experimental-xingyao-core/src/*": ["./packages/experimental/xingyao-core/src/*"],
+      "@deepseek-ai/dsh-experimental-xingyao-memory": ["./packages/experimental/xingyao-memory/src/index.ts"],
+      "@deepseek-ai/dsh-experimental-xingyao-memory/src/*": ["./packages/experimental/xingyao-memory/src/*"],
       "@deepseek-ai/dsh-im": ["./packages/experimental/im/src/index.ts"],
       "@deepseek-ai/dsh-im/src/*": ["./packages/experimental/im/src/*"],
       // The IM plugin tier. Their npm names carry the `im-` infix while

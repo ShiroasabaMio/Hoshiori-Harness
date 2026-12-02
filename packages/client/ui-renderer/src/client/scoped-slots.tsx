@@ -1586,6 +1586,7 @@ function renderChainResult(
 /** Root outlet: the shell's single ctx-level render entry — an unregistered 'root' is a boot-order failure, never a silent blank. */
 function RootOutlet({ ownerProps }: { ownerProps: object }) {
   const host = useHost()
+  const hadRootRef = useRef(false)
   useSyncExternalStore(
     fn => host.subscribe('root', fn),
     () => host.getVersion('root'),
@@ -1597,8 +1598,13 @@ function RootOutlet({ ownerProps }: { ownerProps: object }) {
     // dry, so the crash face replaces the tree (registered-but-broken is a
     // crash, not the boot-order assembly failure below).
     if (host.entriesOf('root').length > 0) return <div data-plugin="" data-slot-error="root" />
+    // During HMR plugin reload (e.g. ui-theme or ui-layout re-mounting), the
+    // root slot briefly unregisters before re-registering on the next microtask.
+    // Wait gracefully instead of crashing the React root into a blank page.
+    if (hadRootRef.current) return <div data-slot="root" data-slot-reloading="true" style={ANCHOR_STYLE} />
     throw new SlotAssemblyError("renderSlot('root') before any 'root' registration (boot order)")
   }
+  hadRootRef.current = true
   // Same anchor contract as SlotOutlet: 'root' is a slot like any other, and
   // display:contents keeps the wrapper out of the shell's layout.
   return (

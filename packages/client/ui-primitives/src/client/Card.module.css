@@ -1,0 +1,56 @@
+/* Hoshiori native Card primitive — consumes Layer 2 semantic tokens (`--ho-*`). */
+.card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  border: 0.5px solid var(--ho-border-default);
+  border-radius: var(--ho-radius-lg);
+  color: var(--ho-text-primary);
+  transition:
+    border-color var(--ho-duration-fast) var(--ho-ease-celestial),
+    box-shadow var(--ho-duration-fast) var(--ho-ease-celestial),
+    background var(--ho-duration-fast) var(--ho-ease-celestial);
+}
+
+.surface {
+  background: var(--ho-bg-surface);
+  box-shadow: var(--ho-shadow-sm);
+}
+
+.glass {
+  background: var(--ho-card-glass-bg);
+  box-shadow: var(--ho-card-shadow);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+.subtle {
+  background: var(--ho-bg-subtle);
+}
+
+.hero {
+  background: var(--ho-hero-card-bg);
+  box-shadow: var(--ho-card-shadow);
+}
+
+.padNone {
+  padding: 0;
+}
+
+.padSm {
+  padding: var(--ho-space-3);
+}
+
+.padMd {
+  padding: var(--ho-space-4);
+}
+
+.padLg {
+  padding: var(--ho-space-5);
+}
+
+@media (hover: hover) {
+  .interactive:hover {
+    border-color: var(--ho-border-strong);
+    box-shadow: var(--ho-shadow-md);
+  }
+}

@@ -58,7 +58,13 @@
     }
   },
   "dependencies": {
+    "@deepseek-ai/cordis-plugin-http": "workspace:~",
+    "@deepseek-ai/cordis-plugin-im-core": "workspace:~",
+    "@deepseek-ai/dsh-experimental-xingyao-core": "workspace:*",
+    "@deepseek-ai/dsh-experimental-xingyao-memory": "workspace:*",
     "@deepseek-ai/dsh-host-authentication-token": "workspace:*",
+    "@deepseek-ai/dsh-hoshiori-onebot": "workspace:*",
+    "@deepseek-ai/dsh-im": "workspace:*",
     "@deepseek-ai/dsh-agent-instructions": "workspace:*",
     "@deepseek-ai/dsh-agent-preset": "workspace:*",
     "@deepseek-ai/dsh-agent-preset-registry": "workspace:*",

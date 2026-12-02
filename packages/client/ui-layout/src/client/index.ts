@@ -119,6 +119,18 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * the lights or the controls.
      */
     'shell.leading': { kind: 'single'; scope: 'root' }
+    /**
+     * P4 Cognitive Architecture extensibility slot: declarative subject-level
+     * status chips (identity, emotion, attention, memory activity, channels)
+     * rendered inside Hoshiori's native shell without hardcoding cognitive models.
+     */
+    'hoshiori.status.cognitive': { kind: 'list'; scope: 'root' }
+    /**
+     * P4 Cognitive Architecture extensibility slot: declarative cognitive module
+     * panels (e.g. Phase 2 Emotion / Knowledge, Phase 3 Decision / Workers)
+     * mounted into Hoshiori's native Subject Workspace.
+     */
+    'hoshiori.workspace.module': { kind: 'list'; scope: 'root' }
   }
 }
 

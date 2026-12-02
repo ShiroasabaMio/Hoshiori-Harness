@@ -23,25 +23,68 @@
   overflow: visible;
 }
 
-/* figma 34:10411: fish + title, gap 10, centered; 26/32 wt500. The preview
-   badge is a product addition outside that source: a mono superscript pill
-   riding the title's top-right. */
-.headline {
+/* Open-Air Celestial Hero Stage — No Box Chrome; whitespace is part of the composition. */
+.stageCard {
+  position: relative;
   display: flex;
-  /* Overflow-driven: the fish and the title group are two wrap units sharing
-     one centered line while they fit; squeezed, the fish takes its own line
-     above the group. No breakpoint. */
-  flex-wrap: wrap;
-  column-gap: 10px;
-  /* Wrapped, the fish sits on its own line; more air than the 10px side gap
-     keeps it reading as a mark above the title, not a squeezed inline glyph. */
-  row-gap: 12px;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px 24px;
+}
+
+.hudEyebrowRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hudDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--ho-star-gold, var(--dsw-alias-brand-primary));
+}
+
+.hudEyebrow {
+  font-family: var(--ds-font-family-code);
+  font-size: 10.5px;
+  line-height: 14px;
+  letter-spacing: 0.16em;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.hudPills {
+  display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 26px;
-  line-height: 32px;
-  font-weight: 500;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.hudPill {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: 0.03em;
+}
+
+/* Open-air vertical editorial stack: floating star-weave sigil above monumental headline. */
+.headline {
+  display: flex;
+  flex-direction: column;
+  row-gap: 14px;
+  align-items: center;
+  justify-content: center;
+  font-size: 27px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--dsw-alias-label-primary);
+  text-align: center;
 }
 
 /* Title text + badge as one wrap unit so the title never breaks mid-text with
@@ -75,23 +118,49 @@
   white-space: nowrap;
 }
 
-/* Keep hover detection on a stationary box while the fallback mark moves
-   within it. A slot occupant styles and animates its own mark. */
+/* Open-air Celestial Star-Weave Sigil — zero box container, delicate rotating orbital ring. */
 .fishHitbox {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
+  width: 66px;
+  height: 66px;
+  border: none;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--ho-sanctuary-aura, transparent);
+  color: var(--dsw-alias-brand-primary);
 }
 
-/* The swim morph's curves poke slightly past the viewBox edges, so clipping
-   would slice the tail mid-wag. The hero mark stays in the same primary ink
-   as its headline. */
+.fishHitbox::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px dashed var(--ho-blueprint-dash, var(--dsw-alias-border-l2));
+  border-radius: 999px;
+  corner-shape: round;
+  animation: hero-orbit-spin 36s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes hero-orbit-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fishHitbox::before {
+    animation: none;
+  }
+}
+
+/* The hero mark rides brand iris ink inside the open-air orbital ring. */
 .fish {
   display: block;
   overflow: visible;
   transform-origin: 50% 60%;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-brand-primary);
 }
 
 /* Hover swim: a slow continuous sway about the body center — the head

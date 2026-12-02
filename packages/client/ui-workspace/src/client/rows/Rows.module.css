@@ -22,7 +22,10 @@
 }
 
 .sessionRow.selected {
-  background-color: var(--dsw-alias-interactive-bg-hover);
+  background-color: var(--ho-card-glass-bg, var(--dsw-alias-bg-surface));
+  box-shadow: var(--ho-card-shadow);
+  color: var(--dsw-alias-brand-primary);
+  font-weight: 500;
 }
 
 .dragPreview {
@@ -54,7 +57,9 @@
 }
 
 .searchResultRow.selected {
-  background-color: var(--dsw-alias-interactive-bg-hover);
+  background-color: var(--ho-card-glass-bg, var(--dsw-alias-bg-surface));
+  box-shadow: var(--ho-card-shadow);
+  color: var(--dsw-alias-brand-primary);
 }
 
 .searchResultHeading {

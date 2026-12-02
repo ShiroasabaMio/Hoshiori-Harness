@@ -16,7 +16,7 @@
   height: 100%;
   padding: 6px var(--dsh-sidebar-inline-padding);
   box-sizing: border-box;
-  background: var(--dsw-specific-sidebar-fill);
+  background: var(--ho-sidebar-wash-bg, transparent);
   color: var(--dsw-alias-label-primary);
   font-size: 14px;
   /* The sidebar is elevated above the conversation surface, so a revealed
@@ -303,8 +303,8 @@
 .brandIdentity {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 24px;
+  gap: 8px;
+  height: 28px;
   min-width: 0;
 }
 
@@ -313,6 +313,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--ho-brand-badge-bg, var(--dsw-alias-brand-primary));
+  color: var(--dsw-alias-label-on-color);
+  box-shadow: var(--ho-brand-badge-shadow, none);
 }
 
 .brandName {
@@ -463,20 +469,24 @@
   padding: 8px 12px;
   margin: 0;
   box-sizing: border-box;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-button-elevated-fill);
-  color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  font-weight: 500;
+  border: 0.5px solid transparent;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--ho-cta-dark-bg, var(--dsw-alias-button-elevated-fill));
+  box-shadow: var(--ho-send-shadow, var(--ho-card-shadow, none));
+  color: var(--ho-cta-dark-ink, var(--dsw-alias-label-primary));
+  font-size: 13.5px;
+  font-weight: 600;
   line-height: 22px;
   cursor: pointer;
   overflow: hidden;
+  transition: background-color 150ms ease, transform 150ms ease;
 }
 
 @media (hover: hover) {
   .newSession:hover {
-    background: var(--dsw-alias-button-floating-hover);
+    background: var(--ho-cta-dark-hover, var(--dsw-alias-button-floating-hover));
+    transform: translateY(-1px);
   }
 }
 
@@ -515,6 +525,8 @@
   gap: 0;
   border-color: transparent;
   background: transparent;
+  box-shadow: none;
+  color: var(--dsw-alias-label-primary);
 }
 
 @media (hover: hover) {
@@ -558,6 +570,11 @@
 }
 .newSessionContent { display: flex; width: 100cqw; align-items: center; justify-content: center; gap: 6px; }
 .newSessionContent > svg { flex: none; }
+
+.newSessionShortcut,
+.newSessionShortcut * {
+  color: var(--ho-cta-shortcut-ink, currentColor);
+}
 
 .newSessionShortcut {
   opacity: 0;
@@ -689,9 +706,14 @@
   background: transparent;
 }
 
-.panelEntryActive,
+.panelEntryActive {
+  background-color: var(--dsw-specific-sidebar-nav-item-active);
+  color: var(--dsw-alias-brand-text);
+  box-shadow: var(--ho-card-shadow, none);
+}
+
 .panelEntry:has(:focus-visible) {
-  background-color: var(--dsw-alias-interactive-bg-hover);
+  background-color: var(--dsw-specific-sidebar-nav-item-active);
 }
 
 .panelUnpin {

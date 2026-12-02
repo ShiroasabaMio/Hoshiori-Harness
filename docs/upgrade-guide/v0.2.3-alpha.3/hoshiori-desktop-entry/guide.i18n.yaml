@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.3/hoshiori-desktop-entry/guide.md
+/:
+  en: ac85a7241202ea4f
+  zh: 3158a52fc49dbe8c
+/hoshiori-desktop-commands:
+  en: 026adf61d3822fea
+  zh: e9d96ad31a30f3c0
+/hoshiori-desktop-commands/change:
+  en: c00bd288f028f971
+  zh: c648417c7ae8d8c5
+/hoshiori-desktop-commands/migration:
+  en: 1f97b4f6d8741c3e
+  zh: 4ecc26efabb53ade

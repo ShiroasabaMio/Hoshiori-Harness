@@ -1,21 +1,23 @@
+/* Hoshiori native SegmentedTabs primitive — consumes Layer 2 semantic tokens (`--ho-*`). */
 .tabs {
   --segmented-tabs-inset: 4px;
 
   position: relative;
   display: grid;
   padding: var(--segmented-tabs-inset);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-module-platform);
+  border-radius: var(--ho-radius-lg);
+  background: var(--ho-bg-subtle);
 }
 
 .indicator {
   position: absolute;
   inset: var(--segmented-tabs-inset) auto var(--segmented-tabs-inset) var(--segmented-tabs-inset);
   box-sizing: border-box;
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-3);
-  transition: transform 180ms ease;
+  border: 0.5px solid var(--ho-border-default);
+  border-radius: var(--ho-radius-md);
+  background: var(--ho-card-glass-bg, var(--ho-bg-surface));
+  box-shadow: var(--ho-card-shadow, var(--ho-shadow-sm));
+  transition: transform var(--ho-duration-base) var(--ho-ease-celestial);
   pointer-events: none;
 }
 
@@ -23,35 +25,32 @@
   position: relative;
   justify-content: center;
   height: 34px;
-  padding: 0 12px;
-  border-radius: var(--dsw-radius-md);
-  font-size: 14px;
+  padding: 0 var(--ho-space-3);
+  border-radius: var(--ho-radius-md);
+  font-size: var(--ho-text-base);
   line-height: 20px;
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  transition: color 180ms ease;
+  color: var(--ho-text-secondary);
+  transition: color var(--ho-duration-fast) var(--ho-ease-celestial);
 }
 
 .tab[aria-selected='true'] {
   background: transparent;
-  color: var(--dsw-alias-label-primary);
+  color: var(--ho-accent-primary);
+  font-weight: var(--ho-weight-medium);
 }
 
 @media (hover: hover) {
   .tab:hover:not(:disabled) {
     background: transparent;
-    color: var(--dsw-alias-label-primary);
+    color: var(--ho-text-primary);
   }
-}
-
-.tab[aria-selected='true'] {
-  font-weight: 500;
 }
 
 .tabs[data-size='sm'] {
   --segmented-tabs-inset: 2px;
 
-  border-radius: calc(var(--dsw-radius-md) + var(--segmented-tabs-inset));
+  border-radius: calc(var(--ho-radius-md) + var(--segmented-tabs-inset));
 }
 
 .tabs[data-size='sm'] .tab {

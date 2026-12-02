@@ -9,9 +9,18 @@
 .root {
   display: flex;
   flex-direction: column;
+  padding: 2px 0;
   font-size: var(--dsh-content-font-size, 14px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  line-height: calc(25px + var(--dsh-content-font-delta, 0px));
   color: var(--dsw-alias-label-primary);
+}
+
+.body :global(blockquote) {
+  margin: 0;
+  padding: 6px 14px;
+  border-left: 2px solid var(--dsw-alias-brand-primary);
+  border-radius: 0 var(--dsw-radius-sm) var(--dsw-radius-sm) 0;
+  background: var(--dsw-alias-state-business-tertiary);
 }
 
 .body {

@@ -1,0 +1,170 @@
+/* ==========================================================================
+ * Hoshiori (星織り) — Layer 1: Native Primitive Design Tokens
+ * Single source of truth for palette scales, spacing, radii, typography,
+ * motion, and z-index layers. Feature packages must NEVER reference
+ * `--ho-color-*` directly; consume Layer 2 semantic tokens (`tokens/semantic.css`).
+ * ========================================================================== */
+
+:root {
+  /* --- Color Primitives: Brand Iris (Lavender-Violet) --- */
+  --ho-color-iris-50: rgb(246, 244, 253);
+  --ho-color-iris-100: rgb(236, 231, 250);
+  --ho-color-iris-200: rgb(216, 206, 245);
+  --ho-color-iris-300: rgb(200, 185, 240);
+  --ho-color-iris-400: rgb(166, 149, 235);
+  --ho-color-iris-450: rgb(151, 133, 224);
+  --ho-color-iris-500: rgb(139, 120, 214);
+  --ho-color-iris-600: rgb(115, 94, 199);
+  --ho-color-iris-700: rgb(89, 74, 153);
+  --ho-color-iris-800: rgb(66, 53, 122);
+  --ho-color-iris-900: rgb(44, 37, 72);
+
+  /* --- Color Primitives: Celestial Starlight Sky --- */
+  --ho-color-sky-50: rgb(240, 246, 252);
+  --ho-color-sky-75: rgb(225, 238, 250);
+  --ho-color-sky-100: rgb(213, 232, 250);
+  --ho-color-sky-300: rgb(169, 201, 232);
+  --ho-color-sky-400: rgb(125, 173, 221);
+  --ho-color-sky-450: rgb(100, 152, 208);
+  --ho-color-sky-500: rgb(74, 130, 190);
+  --ho-color-sky-600: rgb(57, 108, 166);
+  --ho-color-sky-800: rgb(42, 74, 118);
+  --ho-color-sky-900: rgb(33, 55, 92);
+  --ho-color-sky-950: rgb(24, 38, 66);
+
+  /* --- Color Primitives: Semantic Status Scales --- */
+  --ho-color-teal-100: rgb(228, 247, 244);
+  --ho-color-teal-400: rgb(123, 217, 204);
+  --ho-color-teal-500: rgb(40, 117, 108);
+  --ho-color-teal-900: rgb(26, 56, 54);
+
+  --ho-color-amber-100: rgb(253, 244, 230);
+  --ho-color-amber-400: rgb(242, 190, 114);
+  --ho-color-amber-500: rgb(217, 148, 54);
+  --ho-color-amber-600: rgb(181, 114, 31);
+  --ho-color-amber-900: rgb(52, 41, 29);
+
+  --ho-color-crimson-50: rgb(253, 241, 244);
+  --ho-color-crimson-100: rgb(250, 224, 230);
+  --ho-color-crimson-400: rgb(242, 133, 154);
+  --ho-color-crimson-500: rgb(214, 76, 104);
+  --ho-color-crimson-600: rgb(199, 62, 90);
+  --ho-color-crimson-900: rgb(74, 26, 39);
+
+  /* --- Color Primitives: Stardust Accents --- */
+  --ho-color-rose-300: rgb(230, 201, 223);
+  --ho-color-gold-300: rgb(244, 202, 136);
+
+  /* --- Color Primitives: Lavender-Tinted Neutrals --- */
+  --ho-color-neutral-0: rgb(255, 255, 255);
+  --ho-color-neutral-50: rgb(251, 249, 255);
+  --ho-color-neutral-100: rgb(244, 242, 250);
+  --ho-color-neutral-150: rgb(236, 231, 245);
+  --ho-color-neutral-200: rgb(226, 218, 240);
+  --ho-color-neutral-250: rgb(214, 204, 232);
+  --ho-color-neutral-300: rgb(206, 195, 229);
+  --ho-color-neutral-400: rgb(162, 154, 184);
+  --ho-color-neutral-500: rgb(125, 118, 148);
+  --ho-color-neutral-550: rgb(104, 98, 126);
+  --ho-color-neutral-600: rgb(88, 83, 110);
+  --ho-color-neutral-700: rgb(64, 59, 84);
+  --ho-color-neutral-800: rgb(42, 36, 68);
+  --ho-color-neutral-850: rgb(35, 30, 58);
+  --ho-color-neutral-900: rgb(20, 18, 38);
+  --ho-color-neutral-1000: rgb(14, 12, 28);
+
+  /* --- Color Primitives: Cool Slate Surface Scale --- */
+  --ho-color-slate-0: rgb(255, 255, 255);
+  --ho-color-slate-50: rgb(248, 247, 252);
+  --ho-color-slate-75: rgb(238, 234, 248);
+  --ho-color-slate-100: rgb(232, 226, 245);
+  --ho-color-slate-150: rgb(226, 218, 240);
+  --ho-color-slate-200: rgb(216, 207, 234);
+  --ho-color-slate-300: rgb(202, 192, 224);
+  --ho-color-slate-400: rgb(162, 154, 184);
+  --ho-color-slate-500: rgb(133, 129, 149);
+  --ho-color-slate-600: rgb(113, 107, 135);
+  --ho-color-slate-700: rgb(88, 83, 110);
+  --ho-color-slate-750: rgb(62, 56, 86);
+  --ho-color-slate-800: rgb(50, 43, 80);
+  --ho-color-slate-850: rgb(42, 36, 68);
+  --ho-color-slate-875: rgb(35, 30, 58);
+  --ho-color-slate-900: rgb(27, 23, 49);
+  --ho-color-slate-950: rgb(20, 18, 38);
+  --ho-color-slate-1000: rgb(12, 10, 24);
+
+  /* --- Spacing Scale (4px Base Grid) --- */
+  --ho-space-0: 0px;
+  --ho-space-0-5: 2px;
+  --ho-space-1: 4px;
+  --ho-space-1-5: 6px;
+  --ho-space-2: 8px;
+  --ho-space-2-5: 10px;
+  --ho-space-3: 12px;
+  --ho-space-4: 16px;
+  --ho-space-5: 20px;
+  --ho-space-6: 24px;
+  --ho-space-8: 32px;
+  --ho-space-10: 40px;
+  --ho-space-12: 48px;
+  --ho-space-16: 64px;
+
+  /* --- Radii --- */
+  --ho-radius-xs: 4px;
+  --ho-radius-sm: 8px;
+  --ho-radius-md: 12px;
+  --ho-radius-lg: 16px;
+  --ho-radius-xl: 20px;
+  --ho-radius-panel: 28px;
+  --ho-radius-full: 9999px;
+
+  /* --- Typography --- */
+  --ho-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --ho-font-display: 'Montserrat', var(--ho-font-sans);
+  --ho-font-mono: 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas,
+    'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei';
+
+  --ho-text-xs: 11px;
+  --ho-text-sm: 12px;
+  --ho-text-base: 14px;
+  --ho-text-md: 15px;
+  --ho-text-lg: 18px;
+  --ho-text-xl: 22px;
+  --ho-text-2xl: 28px;
+
+  --ho-leading-tight: 1.25;
+  --ho-leading-snug: 1.375;
+  --ho-leading-normal: 1.5;
+  --ho-leading-relaxed: 1.65;
+
+  --ho-weight-regular: 400;
+  --ho-weight-medium: 500;
+  --ho-weight-semibold: 600;
+  --ho-weight-bold: 700;
+
+  /* --- Motion --- */
+  --ho-duration-fast: 100ms;
+  --ho-duration-base: 200ms;
+  --ho-duration-slow: 300ms;
+  --ho-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ho-ease-celestial: cubic-bezier(0.22, 0.7, 0.3, 1);
+
+  /* --- Z-Index Layers --- */
+  --ho-z-base: 0;
+  --ho-z-sticky: 10;
+  --ho-z-dropdown: 100;
+  --ho-z-overlay: 200;
+  --ho-z-modal: 300;
+  --ho-z-toast: 400;
+  --ho-z-tooltip: 500;
+
+  /* --- Short Compatibility Aliases (retiring legacy --ho-p-* patch names) --- */
+  --ho-p-iris-300: var(--ho-color-iris-300);
+  --ho-p-iris-500: var(--ho-color-iris-500);
+  --ho-p-iris-600: var(--ho-color-iris-600);
+  --ho-p-iris-700: var(--ho-color-iris-700);
+  --ho-p-sky-300: var(--ho-color-sky-300);
+  --ho-p-rose-300: var(--ho-color-rose-300);
+  --ho-p-gold-300: var(--ho-color-gold-300);
+}

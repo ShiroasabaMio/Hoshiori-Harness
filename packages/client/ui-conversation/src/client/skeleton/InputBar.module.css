@@ -68,8 +68,16 @@
   border: 0;
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-panel);
-  background: var(--dsw-specific-input-major);
-  box-shadow: var(--dsw-elevation-soft);
+  background: var(--ho-composer-glass-bg, var(--dsw-specific-input-major));
+  box-shadow: var(--ho-composer-shadow, var(--dsw-elevation-soft));
+  transition: box-shadow 180ms var(--ho-ease-celestial, ease), background-color 180ms ease;
+}
+
+.card:focus-within {
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-selected);
+}
+
+.card {
   /* The draft text follows the Settings font-size preference (the textarea,
      mirror, and backdrop all inherit from here, so the three layers stay in
      step); the line height keeps the default 10px leading via the shared px
@@ -389,7 +397,7 @@
   cursor: default;
 }
 
-/* The send control keeps its semantic primary fill in both palettes. */
+/* The send control uses Hoshiori's lavender gradient orb with crisp on-color ink. */
 .primary {
   display: grid;
   place-items: center;
@@ -399,12 +407,13 @@
   border: none;
   border-radius: 999px;
   corner-shape: round;
-  background: var(--dsw-alias-button-info-fill);
-  /* On-color ink, not the foreground token: the arrow stays white on the blue
+  background: var(--ho-send-gradient, var(--dsw-alias-button-info-fill));
+  box-shadow: var(--ho-send-shadow);
+  /* On-color ink, not the foreground token: the arrow stays white on the brand
      fill in both themes (design 34:10465). */
   color: var(--dsw-alias-label-on-color);
   cursor: pointer;
-  transition: background-color 100ms ease;
+  transition: background 160ms ease, transform 160ms var(--ho-ease-celestial, ease), box-shadow 160ms ease;
 }
 
 /* Solid artwork uses a smaller footprint than the thin send arrow. */
@@ -414,7 +423,8 @@
 
 @media (hover: hover) {
   .primary:hover:not(:disabled) {
-    background: var(--dsw-alias-button-info-hover);
+    background: var(--ho-send-gradient-hover, var(--dsw-alias-button-info-hover));
+    transform: translateY(-1px);
   }
 }
 

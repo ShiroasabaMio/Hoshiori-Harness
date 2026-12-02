@@ -1,11 +1,112 @@
 .frame {
   position: relative; /* anchors the drag handles, which straddle column borders */
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
   box-sizing: border-box;
   overflow: hidden;
-  background: var(--dsw-alias-bg-base);
+  background: var(--ho-star-mist-bg, var(--dsw-alias-bg-base));
+}
+
+/* Editorial translucent masthead — unifies the viewport without cutting it in two.
+   Hidden on native Electron titlebar windows where OS chrome owns the top edge. */
+.hudTicker {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 28px;
+  padding: 0 20px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  background: var(--ho-masthead-bg, transparent);
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--ds-font-family-code);
+  font-size: 10.5px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  user-select: none;
+  z-index: 12;
+}
+
+:global([data-platform='darwin']) .hudTicker,
+:global([data-windows-titlebar]) .hudTicker {
+  display: none;
+}
+
+.hudTickerLeft,
+.hudTickerRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.hudTickerStar {
+  flex: none;
+  color: var(--dsw-alias-brand-primary);
+}
+
+.hudTickerBrand {
+  font-weight: 700;
+  color: var(--dsw-alias-label-primary);
+}
+
+.hudTickerSep {
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 0.45;
+}
+
+.hudTickerMeta {
+  color: var(--dsw-alias-label-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hudTickerTrack {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  min-width: 24px;
+}
+
+.hudTickerLine {
+  flex: 1;
+  height: 0.5px;
+  background: var(--dsw-alias-border-l2);
+}
+
+.hudTickerMarker {
+  width: 0;
+  height: 0;
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+  border-right: 5px solid var(--dsw-alias-brand-primary);
+}
+
+.hudTickerDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-brand-primary);
+}
+
+.hudTickerSubject {
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+@media (max-width: 720px) {
+  .hudTickerTrack,
+  .hudTickerMeta,
+  .hudTickerSep {
+    display: none;
+  }
 }
 
 /* Only discrete collapse/expand and fold changes ease the tracks (the TSX holds
@@ -32,7 +133,7 @@
 }
 
 :global([data-windows-titlebar]) .centerCol {
-  background: var(--dsw-alias-bg-base);
+  background: var(--ho-star-mist-bg, var(--dsw-alias-bg-base));
   border-radius: var(--dsh-windows-content-radius) 0 0 0;
   corner-shape: round;
 }
@@ -58,16 +159,21 @@
 
 .sidebarCol {
   grid-column: 1;
-  grid-row: 1;
+  grid-row: 2;
   min-width: 0;
   overflow: hidden;
   background: var(--dsw-specific-sidebar-fill);
-  border-right: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+:global(html:not([data-platform='darwin']):not([data-windows-titlebar])) .sidebarCol {
+  padding: 0;
+  background: transparent;
+  border-right: 0.5px solid var(--dsw-alias-border-l1);
 }
 
 .centerCol {
   grid-column: 2;
-  grid-row: 1;
+  grid-row: 2;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -175,7 +281,7 @@
 }
 
 :global([data-platform='darwin']) .centerCol {
-  background: var(--dsw-alias-bg-base);
+  background: var(--ho-star-mist-bg, var(--dsw-alias-bg-base));
   border-left: 0.5px solid var(--dsw-alias-border-l3);
 }
 
@@ -185,7 +291,7 @@
    diverge would otherwise show vibrancy glass between the centre's right edge
    and the incoming panel. The occupant's opaque panel covers this at rest. */
 :global([data-platform='darwin']) .rightbarCol {
-  background: var(--dsw-alias-bg-base);
+  background: var(--ho-star-mist-bg, var(--dsw-alias-bg-base));
 }
 
 /* The darwin closed sidebar has no rail: the centre reaches the window edge,
@@ -247,7 +353,7 @@
    over the centre. */
 .handle {
   position: absolute;
-  grid-area: 1 / 1 / 2 / -1;
+  grid-area: 2 / 1 / 3 / -1;
   top: 0;
   bottom: 0;
   width: 8px;
@@ -291,7 +397,7 @@
  */
 .rightbarCol {
   grid-column: 3;
-  grid-row: 1;
+  grid-row: 2;
   position: relative;
   min-width: 0;
   overflow: visible;
@@ -385,7 +491,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background: var(--dsw-alias-bg-base);
+  background: var(--ho-star-mist-bg, var(--dsw-alias-bg-base));
 }
 
 .overlayLayer {

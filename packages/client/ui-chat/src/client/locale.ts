@@ -52,7 +52,7 @@ export const zh = {
   'message.stepProcess.comma': '，',
   'message.stepProcess.sharedPrefix': '已',
   'message.stepProcess.more': '{title}等',
-  'message.trigger.request': '收到执行请求',
+  'message.trigger.request': '收到渠道消息',
   'message.trigger.goal': '继续执行目标',
   'message.trigger.agent': '收到任务消息',
   'message.trigger.team': '收到团队消息',

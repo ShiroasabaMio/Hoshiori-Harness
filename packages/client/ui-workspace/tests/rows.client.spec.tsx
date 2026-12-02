@@ -1504,7 +1504,7 @@ describe('session row decoration seats', () => {
   })
 })
 
-it.each([['未命名', t], ['Untitled', tEn]])('labels unnamed history as %s', (label, translate) => {
+it.each([['新对话', t], ['Untitled', tEn]])('labels unnamed history as %s', (label, translate) => {
   const node: SessionNode = { id: sid('unnamed'), title: '', blank: false, running: false,
     runningSubagentCount: 0, completed: false, failed: false, updatedAt: 0, pinned: false, archived: false }
   const onRenameRequest = vi.fn()
@@ -1515,7 +1515,7 @@ it.each([['未命名', t], ['Untitled', tEn]])('labels unnamed history as %s', (
   expect(onRenameRequest).toHaveBeenCalledWith(node.id, '')
 })
 
-it.each([['未命名', t], ['Untitled', tEn]])('labels unnamed search results as %s', (label, translate) => {
+it.each([['新对话', t], ['Untitled', tEn]])('labels unnamed search results as %s', (label, translate) => {
   const result: SearchResultNode = { id: sid('unnamed-search'), title: '', workspace: 'Project',
     running: false, runningSubagentCount: 0, completed: false, failed: false, archived: false }
   const onOpen = vi.fn()

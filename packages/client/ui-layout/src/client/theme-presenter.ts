@@ -13,8 +13,10 @@
  */
 import type { FontRole, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 
-/** Body attribute selecting the dark base palette in the token stylesheets. */
+/** Body attribute selecting the dark base palette in the legacy token stylesheets. */
 export const DARK_ATTRIBUTE = 'data-ds-dark-theme'
+/** Body attribute publishing the native Hoshiori theme mode (`light` or `dark`). */
+export const HOSHIORI_THEME_ATTRIBUTE = 'data-ho-theme'
 
 /**
  * Root attribute publishing the theme source (`light`, `dark`, or `system`)
@@ -84,6 +86,7 @@ export class ThemePresenter {
     document.documentElement.setAttribute(THEME_SOURCE_ATTRIBUTE,
       snapshot.preference === 'system' ? 'system' : scheme)
     const body = document.body
+    body.setAttribute(HOSHIORI_THEME_ATTRIBUTE, scheme)
     if (scheme === 'dark') body.setAttribute(DARK_ATTRIBUTE, '')
     else body.removeAttribute(DARK_ATTRIBUTE)
     for (const [role, name] of Object.entries(FONT_SIZE_VARIABLES)) {
@@ -118,6 +121,7 @@ export class ThemePresenter {
     document.documentElement.style.removeProperty('color-scheme')
     document.documentElement.removeAttribute(THEME_SOURCE_ATTRIBUTE)
     const body = document.body
+    body.removeAttribute(HOSHIORI_THEME_ATTRIBUTE)
     body.removeAttribute(DARK_ATTRIBUTE)
     for (const name of Object.values(FONT_SIZE_VARIABLES)) body.style.removeProperty(name)
     for (const name of Object.values(FONT_FAMILY_VARIABLES)) body.style.removeProperty(name)

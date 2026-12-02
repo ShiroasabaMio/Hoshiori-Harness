@@ -12,12 +12,12 @@
   max-width: min(50vw, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
   overflow: auto;
-  padding: 3px 7px;
+  padding: 4px 9px;
   border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-tooltip-bg);
-  color: var(--dsw-alias-tooltip-label);
-  font-size: 13px;
-  line-height: 20px;
+  background: var(--ho-ticker-bg, var(--dsw-alias-tooltip-bg));
+  color: var(--ho-ticker-ink, var(--dsw-alias-tooltip-label));
+  font-size: 12px;
+  line-height: 18px;
   white-space: pre-line;
   /* Unbreakable tokens (URLs, paths) must not push past max-width. */
   overflow-wrap: break-word;

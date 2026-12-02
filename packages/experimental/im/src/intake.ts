@@ -17,6 +17,7 @@ import { inputBytes } from './store.ts'
 
 /** What the dispatch loop needs from the service to build waterfall events. */
 export interface ImIntakeHost {
+  readonly sources?: (bot: string) => readonly ImSourceConfig[]
   /** Build the `im/message` argument (bot, reply/send/deliver bound to the chat). */
   event(message: ImMessage, source: ImSourceConfig): ImMessageEvent
   /** The innermost `im/message` listener (the default dispatcher); absent, an unhandled message is ignored. */
@@ -247,7 +248,7 @@ export class ImIntake {
    */
   private async announce(bot: Bot, result: SendResult, part: SentPart): Promise<ImMessage | undefined> {
     const target = result.handle.target
-    const source = this.config.sources.find(candidate => admitsChat(candidate, bot.id, target.chat))
+    const source = (this.host.sources?.(bot.id) ?? this.config.sources).find(candidate => admitsChat(candidate, bot.id, target.chat))
     if (source === undefined) return undefined
     const chat = chatOf(bot.id, target.chat, source)
     const quoteNode = result.handle.content.children.find(
@@ -484,7 +485,7 @@ export class ImIntake {
    * @returns the draft to store and dispatch.
    */
   private async inspect(bot: Bot, message: InboundMessage): Promise<ImMessageDraft | undefined> {
-    const source = admit(this.config.sources, bot.id, message)
+    const source = admit((this.host.sources?.(bot.id) ?? this.config.sources), bot.id, message)
     if (source === undefined) return undefined
     const draft = await this.readableDraft(bot, message, source)
     return source.store === 'addressed' && !draft.addressed ? undefined : draft
@@ -543,7 +544,7 @@ export class ImIntake {
    */
   private async dispatch(state: ImDispatchState): Promise<boolean> {
     const { message } = state
-    const source = this.config.sources.find(candidate => candidate.id === message.chat.source)
+    const source = (this.host.sources?.(message.chat.bot) ?? this.config.sources).find(candidate => candidate.id === message.chat.source)
     try {
       if (source === undefined) {
         // The admitting rule is gone (config edit); retrying forever would never succeed.

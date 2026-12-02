@@ -305,6 +305,7 @@
   flex: none;
   width: calc(14px + var(--dsh-content-font-delta, 0px));
   height: calc(14px + var(--dsh-content-font-delta, 0px));
+  color: var(--dsw-alias-brand-primary);
   /* The fixed footprint contains the animation's layout and paint. */
   contain: strict;
   overflow: hidden;
@@ -318,22 +319,24 @@
 
 .runningWhaleStill {
   display: initial;
+  transform-origin: center;
 }
 
-@supports (mask-mode: alpha) and (mask-image: url('')) {
-  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    .runningWhaleAnimated {
-      display: block;
-      background: currentColor;
-      mask: url('../assets/running-whale@2x.png') center / 100% 100% no-repeat;
-      mask-mode: alpha;
-      /* Keep animated-mask repaints on an icon-sized composited layer. */
-      will-change: transform;
-    }
+@keyframes hoshioriStarPulse {
+  0%, 100% {
+    transform: scale(0.92) rotate(0deg);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.06) rotate(45deg);
+    opacity: 1;
+  }
+}
 
-    .runningWhaleStill {
-      display: none;
-    }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .runningWhaleStill {
+    animation: hoshioriStarPulse 2.4s ease-in-out infinite;
+    will-change: transform, opacity;
   }
 }
 
@@ -353,12 +356,14 @@
   display: grid;
   line-height: 18px;
   white-space: nowrap;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  padding: 4px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  corner-shape: round;
+  padding: 5px 14px;
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-interactive-bg-hover-solid);
+  background: var(--ho-card-glass-bg, var(--dsw-alias-interactive-bg-hover-solid));
+  box-shadow: var(--ho-card-shadow, none);
   cursor: pointer;
 }
 

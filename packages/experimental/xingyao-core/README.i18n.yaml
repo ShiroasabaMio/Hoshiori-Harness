@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/xingyao-core/README.md
+/:
+  en: 54c33dc41a4347fd
+  zh: cd7568f3b6a3a524
+/deepseek-ai-dsh-experimental-xingyao-core:
+  en: be17b62ab5ce3241
+  zh: 58b34cdd98a3add8
+/deepseek-ai-dsh-experimental-xingyao-core/summary:
+  en: eb0750fbe3002fff
+  zh: 770674e8df3de8d2
+/deepseek-ai-dsh-experimental-xingyao-core/table-of-contents:
+  en: 2fee9973f19f9401
+  zh: 0b14781ea28ffada
+/deepseek-ai-dsh-experimental-xingyao-core/use-this-package:
+  en: 0800f45a007f2582
+  zh: b08788c0e7ab1d26
+/deepseek-ai-dsh-experimental-xingyao-core/understand-the-implementation:
+  en: 5f813bb3c8094412
+  zh: 17a7db12817c5dd5
+/deepseek-ai-dsh-experimental-xingyao-core/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-experimental-xingyao-core/model-experience/assistant-identity-and-subject-context:
+  en: 1dc11295499e2365
+  zh: 2f2616e625448401
+/deepseek-ai-dsh-experimental-xingyao-core/model-experience/assistant-identity-and-subject-context/what-the-model-sees:
+  en: e64e2d7ed600a20f
+  zh: f9a2cc18a44aa161
+/deepseek-ai-dsh-experimental-xingyao-core/model-experience/assistant-identity-and-subject-context/token-cost:
+  en: f50b8e4c360d03c5
+  zh: bd09fafd20cbe35c
+/deepseek-ai-dsh-experimental-xingyao-core/model-experience/assistant-identity-and-subject-context/kv-cache-effect:
+  en: 4609f29b74d5f74a
+  zh: b9677f70f18c9c26
+/deepseek-ai-dsh-experimental-xingyao-core/known-limitations-and-deferred-work:
+  en: 9ead973bb0ebf31c
+  zh: a0e955563841bd15

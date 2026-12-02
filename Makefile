@@ -9,12 +9,11 @@ ARGS ?=
 help:
 	@echo "make build        pnpm run build           complete repository build"
 	@echo "make clean        pnpm run clean           remove build outputs and safe deleted-package residue"
-	@echo "make web          pnpm run start:web       serve the built Web artifacts from source"
-	@echo "make desktop      pnpm run start:desktop   launch the built Desktop artifacts"
-	@echo "make dev-web      pnpm run dev:web         build, serve, and rebuild Web on source edits"
-	@echo "make dev-desktop  pnpm run dev:desktop     build, then launch Desktop"
-	@echo "ARGS='--no-open --port 3081' forwards options to the launched application;"
-	@echo "the Web commands accept dsh web flags, the Desktop launcher accepts none."
+	@echo "make web          pnpm run start:web       serve internal UI development artifacts"
+	@echo "make desktop      pnpm run start:desktop   launch Hoshiori on Windows"
+	@echo "make dev-web      pnpm run dev:web         rebuild and serve internal UI on source edits"
+	@echo "make dev-desktop  pnpm run dev:desktop     build, then launch Hoshiori"
+	@echo "ARGS forwards options to the underlying development command."
 
 build:
 	$(PNPM) run build

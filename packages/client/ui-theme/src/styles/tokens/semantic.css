@@ -1,0 +1,291 @@
+/* ==========================================================================
+ * Hoshiori (星織り) — Layer 2: Native Semantic Design Tokens
+ * Defines the Starlight Day (Light) and Starlight Night (Dark) semantic
+ * surfaces, typography colors, accents, borders, status tones, elevation,
+ * and celestial atmosphere materials.
+ * ========================================================================== */
+
+body {
+  /* --- Surfaces & Backgrounds (Starlight Day) --- */
+  --ho-bg-canvas: var(--ho-color-slate-50);
+  --ho-bg-surface: var(--ho-color-neutral-0);
+  --ho-bg-elevated: var(--ho-color-neutral-0);
+  --ho-bg-subtle: var(--ho-color-neutral-100);
+  --ho-bg-muted: var(--ho-color-slate-100);
+  --ho-bg-glass: rgb(255 255 255 / 0.88);
+  --ho-bg-overlay: rgb(20 18 38 / 0.28);
+
+  /* --- Typography Colors --- */
+  --ho-text-primary: var(--ho-color-neutral-900);
+  --ho-text-secondary: var(--ho-color-neutral-600);
+  --ho-text-tertiary: var(--ho-color-neutral-500);
+  --ho-text-muted: var(--ho-color-neutral-400);
+  --ho-text-on-accent: var(--ho-color-neutral-0);
+  --ho-text-link: var(--ho-color-iris-600);
+
+  /* --- Brand Accents --- */
+  --ho-accent-primary: var(--ho-color-iris-500);
+  --ho-accent-hover: var(--ho-color-iris-600);
+  --ho-accent-active: var(--ho-color-iris-700);
+  --ho-accent-subtle: var(--ho-color-iris-100);
+  --ho-accent-border: var(--ho-color-iris-300);
+
+  /* --- Borders --- */
+  --ho-border-subtle: rgb(89 74 153 / 0.07);
+  --ho-border-default: rgb(89 74 153 / 0.14);
+  --ho-border-strong: rgb(89 74 153 / 0.24);
+  --ho-border-focus: var(--ho-color-iris-500);
+
+  /* --- Interactive States --- */
+  --ho-interactive-hover: rgb(139 120 214 / 0.08);
+  --ho-interactive-active: rgb(139 120 214 / 0.16);
+  --ho-interactive-danger-hover: rgb(199 62 90 / 0.10);
+
+  /* --- Status Tones --- */
+  --ho-status-success: var(--ho-color-teal-500);
+  --ho-status-success-bg: var(--ho-color-teal-100);
+  --ho-status-warn: var(--ho-color-amber-600);
+  --ho-status-warn-bg: var(--ho-color-amber-100);
+  --ho-status-error: var(--ho-color-crimson-600);
+  --ho-status-error-bg: var(--ho-color-crimson-100);
+  --ho-status-info: var(--ho-color-sky-600);
+  --ho-status-info-bg: var(--ho-color-sky-100);
+
+  /* --- Shadows, Elevation & Focus --- */
+  --ho-shadow-sm: 0 2px 8px rgb(61 45 101 / 0.06);
+  --ho-shadow-md: 0 8px 26px rgb(61 45 101 / 0.08);
+  --ho-shadow-lg: 0 14px 38px rgb(61 45 101 / 0.12);
+  --ho-shadow-focus: 0 0 0 2px rgb(139 120 214 / 0.26);
+  --ho-focus-ring-width: 2px;
+  --ho-focus-ring-color: var(--ho-border-focus);
+  --ho-scrollbar-thumb: var(--ho-color-neutral-300);
+  --ho-scrollbar-thumb-hover: var(--ho-color-neutral-400);
+  --ho-elevation-panel: 0 0 0 0.5px var(--ho-border-strong), 0 8px 26px rgb(61 45 101 / 0.08);
+  --ho-elevation-soft: 0 0 0 0.5px var(--ho-border-default), 0 2px 10px rgb(61 45 101 / 0.06);
+  --ho-elevation-prominent: 0 0 0 0.5px var(--ho-border-strong), 0 14px 38px rgb(61 45 101 / 0.14);
+
+  /* --- Celestial Atmosphere & Chrome Materials (Starlight Day) --- */
+  --ho-masthead-bg: rgb(246 245 253 / 0.56);
+  --ho-sidebar-wash-bg: linear-gradient(180deg, rgb(255 255 255 / 0.48), rgb(244 241 253 / 0.28));
+  --ho-star-gold: #c99846;
+  --ho-star-gold-soft: rgb(201 152 70 / 0.14);
+  --ho-watermark-ink: rgb(89 74 153 / 0.045);
+  --ho-sanctuary-aura:
+    radial-gradient(circle at 50% 42%, rgb(158 139 235 / 0.22), transparent 58%),
+    radial-gradient(circle at 68% 66%, rgb(138 192 240 / 0.18), transparent 52%),
+    radial-gradient(circle at 36% 24%, rgb(201 152 70 / 0.10), transparent 46%);
+  --ho-sanctuary-arch-bg: linear-gradient(180deg, rgb(255 255 255 / 0.46) 0%, rgb(246 243 255 / 0.16) 65%, rgb(255 255 255 / 0.02) 100%);
+  --ho-blueprint-dash: rgb(89 74 153 / 0.22);
+  --ho-cta-shortcut-ink: rgb(255 255 255 / 0.68);
+  --ho-ticker-bg: #26253a;
+  --ho-ticker-ink: #f4f5fc;
+  --ho-ticker-muted: #a6a8c6;
+  --ho-ticker-accent: #b5a3f5;
+  --ho-ticker-track: rgb(255 255 255 / 0.22);
+  --ho-notebook-grid-bg:
+    linear-gradient(to right, rgb(139 120 214 / 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(139 120 214 / 0.08) 1px, transparent 1px),
+    rgb(255 255 255 / 0.94);
+  --ho-cta-dark-bg: #2f2c46;
+  --ho-cta-dark-hover: #423c66;
+  --ho-cta-dark-ink: #ffffff;
+  --ho-speech-bubble-bg: rgb(255 255 255 / 0.96);
+  --ho-featured-card-bg:
+    radial-gradient(ellipse 80% 70% at 85% 20%, rgb(139 120 214 / 0.55), transparent 62%),
+    radial-gradient(ellipse 70% 65% at 15% 85%, rgb(90 162 232 / 0.42), transparent 60%),
+    linear-gradient(145deg, #252140 0%, #342b5c 55%, #232d52 100%);
+  --ho-featured-card-ink: #f8f7ff;
+  --ho-featured-card-muted: rgb(232 228 255 / 0.78);
+  --ho-art-slot-bg:
+    radial-gradient(circle at 50% 42%, rgb(169 201 232 / 0.30), transparent 64%),
+    linear-gradient(145deg, rgb(244 240 255 / 0.95), rgb(235 243 255 / 0.92));
+  --ho-user-bubble-bg: linear-gradient(135deg, rgb(242 236 255 / 0.96), rgb(232 242 255 / 0.92));
+  --ho-user-bubble-border: rgb(139 120 214 / 0.28);
+  --ho-assistant-card-bg: rgb(255 255 255 / 0.78);
+  --ho-code-frame-bg: rgb(245 243 253 / 0.94);
+  --ho-hud-stage-bg:
+    radial-gradient(ellipse 75% 70% at 88% 12%, rgb(169 201 232 / 0.26), transparent 60%),
+    radial-gradient(ellipse 65% 70% at 12% 88%, rgb(200 185 240 / 0.30), transparent 60%),
+    rgb(255 255 255 / 0.88);
+  --ho-rightbar-glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.84), rgb(246 244 253 / 0.78));
+  --ho-orbit-gradient: linear-gradient(90deg, #8b78d6, #b388da 54%, #75bfca);
+  --ho-star-mist-bg:
+    radial-gradient(ellipse 62% 54% at 8% 8%, rgb(206 188 252 / 0.56), transparent 62%),
+    radial-gradient(ellipse 58% 50% at 92% 6%, rgb(178 216 252 / 0.58), transparent 60%),
+    radial-gradient(ellipse 46% 42% at 80% 92%, rgb(232 204 236 / 0.30), transparent 58%),
+    linear-gradient(150deg, #eef1fa 0%, #f1effb 52%, #eef2fb 100%);
+  --ho-orbit-canvas-bg:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 900' preserveAspectRatio='xMidYMid slice' fill='none'%3E%3Cellipse cx='1120' cy='150' rx='540' ry='195' transform='rotate(-18 1120 150)' stroke='%23594A99' stroke-opacity='0.11' stroke-width='1'/%3E%3Cellipse cx='220' cy='780' rx='460' ry='175' transform='rotate(14 220 780)' stroke='%234A82BE' stroke-opacity='0.10' stroke-width='1' stroke-dasharray='4 8'/%3E%3Cline x1='32' y1='40' x2='32' y2='860' stroke='%23594A99' stroke-opacity='0.09' stroke-width='1' stroke-dasharray='2 16'/%3E%3Cline x1='1408' y1='40' x2='1408' y2='860' stroke='%234A82BE' stroke-opacity='0.09' stroke-width='1' stroke-dasharray='2 18'/%3E%3Cpath d='M1368 64h14M1375 57v14M72 832h14M79 825v14' stroke='%23594A99' stroke-opacity='0.20' stroke-width='1'/%3E%3Cpath d='M1340 162L1341.8 167.2L1347 169L1341.8 170.8L1340 176L1338.2 170.8L1333 169L1338.2 167.2Z' fill='%23C99846' fill-opacity='0.60'/%3E%3Cpath d='M118 764L119.5 768.5L124 770L119.5 771.5L118 776L116.5 771.5L112 770L116.5 768.5Z' fill='%238B78D6' fill-opacity='0.36'/%3E%3C/svg%3E") center / cover no-repeat,
+    var(--ho-star-mist-bg);
+  --ho-sidebar-glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.78), rgb(244 242 252 / 0.72));
+  --ho-header-glass-bg: rgb(251 249 255 / 0.74);
+  --ho-card-glass-bg: rgb(255 255 255 / 0.90);
+  --ho-composer-glass-bg: rgb(255 255 255 / 0.90);
+  --ho-composer-shadow: 0 10px 30px rgb(61 45 101 / 0.08), 0 0 0 0.5px var(--dsw-elevation-stroke-color, rgb(139 120 214 / 0.20)), inset 0 1px 0 rgb(255 255 255 / 0.88);
+  --ho-send-gradient: linear-gradient(135deg, #9582e0 0%, #735ec7 100%);
+  --ho-send-gradient-hover: linear-gradient(135deg, #8671d8 0%, #624cb8 100%);
+  --ho-send-shadow: 0 4px 12px rgb(115 94 199 / 0.34), inset 0 1px 0 rgb(255 255 255 / 0.38);
+  --ho-settings-panel-bg: rgb(252 251 255 / 0.94);
+  --ho-settings-nav-bg: linear-gradient(180deg, rgb(245 241 254 / 0.72), rgb(241 237 252 / 0.56));
+  --ho-think-border: rgb(139 120 214 / 0.34);
+  --ho-hero-card-bg:
+    radial-gradient(ellipse 65% 90% at 6% 12%, rgb(200 185 240 / 0.30), transparent 62%),
+    radial-gradient(ellipse 55% 80% at 94% 18%, rgb(169 201 232 / 0.26), transparent 60%),
+    rgb(255 255 255 / 0.92);
+  --ho-card-shadow: 0 8px 26px rgb(61 45 101 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.82);
+  --ho-brand-badge-bg: linear-gradient(135deg, #8b78d6, #594a99);
+  --ho-brand-badge-shadow: 0 4px 12px rgb(89 74 153 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.42);
+  --ho-sidebar-inner-edge: inset -1px 0 0 rgb(255 255 255 / 0.78);
+  --ho-composer-focus-shadow: 0 10px 28px rgb(89 74 153 / 0.14), 0 0 0 2px rgb(139 120 214 / 0.24);
+}
+
+body[data-ho-theme='dark'],
+body[data-ds-dark-theme] {
+  /* --- Surfaces & Backgrounds (Starlight Night) --- */
+  --ho-bg-canvas: var(--ho-color-slate-950);
+  --ho-bg-surface: var(--ho-color-slate-900);
+  --ho-bg-elevated: var(--ho-color-slate-875);
+  --ho-bg-subtle: var(--ho-color-slate-850);
+  --ho-bg-muted: var(--ho-color-slate-800);
+  --ho-bg-glass: rgb(35 30 58 / 0.84);
+  --ho-bg-overlay: rgb(8 6 20 / 0.56);
+
+  /* --- Typography Colors --- */
+  --ho-text-primary: rgb(243, 239, 252);
+  --ho-text-secondary: rgb(207, 199, 228);
+  --ho-text-tertiary: rgb(162, 151, 190);
+  --ho-text-muted: rgb(122, 112, 150);
+  --ho-text-on-accent: var(--ho-color-neutral-1000);
+  --ho-text-link: var(--ho-color-iris-400);
+
+  /* --- Brand Accents --- */
+  --ho-accent-primary: rgb(159, 140, 232);
+  --ho-accent-hover: rgb(177, 161, 239);
+  --ho-accent-active: var(--ho-color-iris-500);
+  --ho-accent-subtle: rgb(56, 46, 98);
+  --ho-accent-border: rgb(166 149 235 / 0.36);
+
+  /* --- Borders --- */
+  --ho-border-subtle: rgb(202 180 246 / 0.08);
+  --ho-border-default: rgb(202 180 246 / 0.14);
+  --ho-border-strong: rgb(202 180 246 / 0.24);
+  --ho-border-focus: rgb(177, 161, 239);
+
+  /* --- Interactive States --- */
+  --ho-interactive-hover: rgb(202 180 246 / 0.09);
+  --ho-interactive-active: rgb(166 149 235 / 0.22);
+  --ho-interactive-danger-hover: rgb(242 133 154 / 0.16);
+
+  /* --- Status Tones --- */
+  --ho-status-success: var(--ho-color-teal-400);
+  --ho-status-success-bg: rgb(27, 58, 56);
+  --ho-status-warn: var(--ho-color-amber-400);
+  --ho-status-warn-bg: rgb(56, 44, 30);
+  --ho-status-error: var(--ho-color-crimson-400);
+  --ho-status-error-bg: rgb(78, 28, 44);
+  --ho-status-info: rgb(142, 192, 240);
+  --ho-status-info-bg: var(--ho-color-sky-900);
+
+  /* --- Shadows, Elevation & Focus --- */
+  --ho-shadow-sm: 0 2px 10px rgb(8 6 20 / 0.32);
+  --ho-shadow-md: 0 12px 32px rgb(8 6 20 / 0.38);
+  --ho-shadow-lg: 0 18px 46px rgb(8 6 20 / 0.52);
+  --ho-shadow-focus: 0 0 0 2px rgb(166 149 235 / 0.34);
+  --ho-focus-ring-width: 2px;
+  --ho-focus-ring-color: var(--ho-border-focus);
+  --ho-scrollbar-thumb: var(--ho-color-neutral-700);
+  --ho-scrollbar-thumb-hover: var(--ho-color-neutral-600);
+  --ho-elevation-panel: 0 0 0 0.5px var(--ho-border-strong), 0 12px 32px rgb(8 6 20 / 0.42);
+  --ho-elevation-soft: 0 0 0 0.5px var(--ho-border-default), 0 4px 14px rgb(8 6 20 / 0.30);
+  --ho-elevation-prominent: 0 0 0 0.5px var(--ho-border-strong), 0 18px 46px rgb(8 6 20 / 0.54);
+
+  /* --- Celestial Atmosphere & Chrome Materials (Starlight Night) --- */
+  --ho-masthead-bg: rgb(19 17 36 / 0.56);
+  --ho-sidebar-wash-bg: linear-gradient(180deg, rgb(28 24 52 / 0.48), rgb(20 17 40 / 0.30));
+  --ho-star-gold: #e8c27a;
+  --ho-star-gold-soft: rgb(232 194 122 / 0.16);
+  --ho-watermark-ink: rgb(202 180 246 / 0.048);
+  --ho-sanctuary-aura:
+    radial-gradient(circle at 50% 42%, rgb(139 120 214 / 0.26), transparent 58%),
+    radial-gradient(circle at 68% 66%, rgb(90 156 226 / 0.18), transparent 52%),
+    radial-gradient(circle at 36% 24%, rgb(232 194 122 / 0.12), transparent 46%);
+  --ho-sanctuary-arch-bg: linear-gradient(180deg, rgb(42 36 74 / 0.44) 0%, rgb(28 24 54 / 0.16) 65%, rgb(20 17 40 / 0.02) 100%);
+  --ho-blueprint-dash: rgb(202 180 246 / 0.24);
+  --ho-cta-shortcut-ink: rgb(255 255 255 / 0.72);
+  --ho-ticker-bg: #121022;
+  --ho-ticker-ink: #f0effc;
+  --ho-ticker-muted: #9390b8;
+  --ho-ticker-accent: #c5b5fa;
+  --ho-ticker-track: rgb(202 180 246 / 0.24);
+  --ho-notebook-grid-bg:
+    linear-gradient(to right, rgb(200 185 240 / 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(200 185 240 / 0.08) 1px, transparent 1px),
+    rgb(33 28 56 / 0.88);
+  --ho-cta-dark-bg: #8b78d6;
+  --ho-cta-dark-hover: #9f8ce8;
+  --ho-cta-dark-ink: #ffffff;
+  --ho-speech-bubble-bg: rgb(42 36 72 / 0.94);
+  --ho-featured-card-bg:
+    radial-gradient(ellipse 80% 70% at 85% 20%, rgb(139 120 214 / 0.46), transparent 62%),
+    radial-gradient(ellipse 70% 65% at 15% 85%, rgb(90 162 232 / 0.36), transparent 60%),
+    linear-gradient(145deg, #1b1733 0%, #2a224d 55%, #1c2444 100%);
+  --ho-featured-card-ink: #f8f7ff;
+  --ho-featured-card-muted: rgb(224 220 250 / 0.76);
+  --ho-art-slot-bg:
+    radial-gradient(circle at 50% 42%, rgb(139 120 214 / 0.24), transparent 64%),
+    linear-gradient(145deg, rgb(44 38 74 / 0.92), rgb(32 34 64 / 0.90));
+  --ho-user-bubble-bg: linear-gradient(135deg, rgb(66 54 116 / 0.92), rgb(45 52 96 / 0.90));
+  --ho-user-bubble-border: rgb(177 161 239 / 0.34);
+  --ho-assistant-card-bg: rgb(30 26 52 / 0.72);
+  --ho-code-frame-bg: rgb(20 17 38 / 0.92);
+  --ho-hud-stage-bg:
+    radial-gradient(ellipse 75% 70% at 88% 12%, rgb(90 142 208 / 0.20), transparent 60%),
+    radial-gradient(ellipse 65% 70% at 12% 88%, rgb(139 120 214 / 0.26), transparent 60%),
+    rgb(33 28 56 / 0.88);
+  --ho-rightbar-glass-bg: linear-gradient(180deg, rgb(32 27 58 / 0.86), rgb(24 20 46 / 0.80));
+  --ho-orbit-gradient: linear-gradient(90deg, #9674dd, #c59bea 54%, #8dd8dd);
+  --ho-star-mist-bg:
+    radial-gradient(ellipse 60% 52% at 12% 10%, rgb(96 66 176 / 0.56), transparent 60%),
+    radial-gradient(ellipse 54% 48% at 90% 10%, rgb(54 88 156 / 0.48), transparent 58%),
+    radial-gradient(ellipse 46% 42% at 76% 90%, rgb(124 72 142 / 0.28), transparent 58%),
+    linear-gradient(150deg, #131124 0%, #1b1733 56%, #231c39 100%);
+  --ho-orbit-canvas-bg:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 900' preserveAspectRatio='xMidYMid slice' fill='none'%3E%3Cellipse cx='1100' cy='170' rx='540' ry='195' transform='rotate(-18 1100 170)' stroke='%23C8B9F0' stroke-opacity='0.16' stroke-width='1.2'/%3E%3Cellipse cx='240' cy='760' rx='460' ry='175' transform='rotate(14 240 760)' stroke='%238EC0F0' stroke-opacity='0.14' stroke-width='1.1' stroke-dasharray='4 7'/%3E%3Cpath d='M1225 224L1227 230L1233 232L1227 234L1225 240L1223 234L1217 232L1223 230Z' fill='%23B4A4F4' fill-opacity='0.52'/%3E%3Cpath d='M960 82L961.6 86.4L966 88L961.6 89.6L960 94L958.4 89.6L954 88L958.4 86.4Z' fill='%23F4CA88' fill-opacity='0.66'/%3E%3Cpath d='M405 682L406.5 686.5L411 688L406.5 689.5L405 694L403.5 689.5L399 688L403.5 686.5Z' fill='%238EC0F0' fill-opacity='0.48'/%3E%3Ccircle cx='182' cy='210' r='2' fill='%23C8B9F0' fill-opacity='0.34'/%3E%3Ccircle cx='1310' cy='640' r='2.2' fill='%238DD8DD' fill-opacity='0.38'/%3E%3C/svg%3E") center / cover no-repeat,
+    var(--ho-star-mist-bg);
+  --ho-sidebar-glass-bg: linear-gradient(180deg, rgb(32 27 58 / 0.80), rgb(25 21 47 / 0.74));
+  --ho-header-glass-bg: rgb(26 22 48 / 0.72);
+  --ho-card-glass-bg: rgb(35 30 58 / 0.86);
+  --ho-composer-glass-bg: rgb(33 28 56 / 0.88);
+  --ho-composer-shadow: 0 12px 34px rgb(8 6 20 / 0.42), 0 0 0 0.5px var(--dsw-elevation-stroke-color, rgb(166 149 235 / 0.26)), inset 0 1px 0 rgb(202 180 246 / 0.16);
+  --ho-send-gradient: linear-gradient(135deg, #a695eb 0%, #7d66d4 100%);
+  --ho-send-gradient-hover: linear-gradient(135deg, #b5a6f2 0%, #8c76de 100%);
+  --ho-send-shadow: 0 4px 14px rgb(10 7 24 / 0.48), inset 0 1px 0 rgb(255 255 255 / 0.28);
+  --ho-settings-panel-bg: rgb(27 23 49 / 0.94);
+  --ho-settings-nav-bg: linear-gradient(180deg, rgb(34 29 60 / 0.76), rgb(25 21 46 / 0.62));
+  --ho-think-border: rgb(166 149 235 / 0.36);
+  --ho-hero-card-bg:
+    radial-gradient(ellipse 65% 90% at 6% 12%, rgb(139 120 214 / 0.24), transparent 62%),
+    radial-gradient(ellipse 55% 80% at 94% 18%, rgb(120 174 228 / 0.18), transparent 60%),
+    rgb(35 30 58 / 0.90);
+  --ho-card-shadow: 0 12px 32px rgb(8 6 20 / 0.34), inset 0 1px 0 rgb(202 180 246 / 0.14);
+  --ho-brand-badge-bg: linear-gradient(135deg, #9f8ce8, #6b58b8);
+  --ho-brand-badge-shadow: 0 4px 14px rgb(10 7 24 / 0.42), inset 0 1px 0 rgb(255 255 255 / 0.28);
+  --ho-sidebar-inner-edge: inset -1px 0 0 rgb(202 180 246 / 0.16);
+  --ho-composer-focus-shadow: 0 12px 32px rgb(8 6 20 / 0.44), 0 0 0 2px rgb(166 149 235 / 0.32);
+}
+
+/* Apply star-mist wash on web/Windows while preserving macOS vibrancy. */
+html:not([data-platform='darwin']) body {
+  background: var(--ho-star-mist-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ho-duration-fast: 0.01ms;
+    --ho-duration-base: 0.01ms;
+    --ho-duration-slow: 0.01ms;
+    --ds-transition-duration: 0.01ms;
+    --ds-transition-duration-fast: 0.01ms;
+    --ds-transition-duration-slow: 0.01ms;
+  }
+}

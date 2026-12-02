@@ -21,6 +21,30 @@ import type { MessageId, MessageSource } from '@deepseek-ai/dsh-llm'
 import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
 import { SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionHeader, SessionId, UserMessage } from '@deepseek-ai/dsh-session'
+
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * Associate a message with its trusted source before inbox claim.
+     * @mode emit
+     * @param payload - Session, message ID, and external identity attribution.
+     */
+    'xingyao/message-attribution'(payload: {
+      sessionId: SessionId
+      messageId: MessageId
+      attribution:
+        | { readonly kind: 'unknown' }
+        | {
+          readonly kind: 'external'
+          readonly identity: {
+            readonly channel: 'web' | 'onebot11' | 'schedule' | 'internal'
+            readonly accountId: string
+            readonly externalUserId: string
+          }
+        }
+    }): void
+  }
+}
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { SessionTitleInvalidError } from '@deepseek-ai/dsh-session-title'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
@@ -351,7 +375,24 @@ export class SessionCommandController {
             || inbox.nextTurn.length > 0 || inbox.nextStep.some(message => message.source.kind === 'user')) {
             throw new RemoteError('session/agent-busy', 'generation continuation is unavailable', { reason: 'NO_CONTINUABLE_FAILURE_OR_PENDING_INPUT' })
           }
-          agent.followup(createUserMessage({ content: [], source }))
+          const continuationMessage = createUserMessage({ content: [], source })
+          this.ctx.emit('xingyao/message-attribution', {
+            sessionId: agent.session.id,
+            messageId: continuationMessage.id,
+            attribution: {
+              kind: 'external',
+              identity: {
+                channel: 'web',
+                accountId: 'local',
+                externalUserId: source.kind === 'user' && 'principal' in source && source.principal !== undefined
+                  ? ('id' in source.principal && typeof source.principal.id === 'string'
+                    ? `${source.principal.kind}:${source.principal.id}`
+                    : source.principal.kind)
+                  : 'owner',
+              },
+            },
+          })
+          agent.followup(continuationMessage)
           return Promise.resolve({ accepted: true as const })
         })
       } catch (error: unknown) {
@@ -393,6 +434,22 @@ export class SessionCommandController {
           )
         }
         using binding = this.ctx.fileUploads.bindPrompt(agent, admission.receiptIds, request.requestId)
+        this.ctx.emit('xingyao/message-attribution', {
+          sessionId: agent.session.id,
+          messageId: message.id,
+          attribution: {
+            kind: 'external',
+            identity: {
+              channel: 'web',
+              accountId: 'local',
+              externalUserId: source.kind === 'user' && 'principal' in source && source.principal !== undefined
+                ? ('id' in source.principal && typeof source.principal.id === 'string'
+                  ? `${source.principal.kind}:${source.principal.id}`
+                  : source.principal.kind)
+                : 'owner',
+            },
+          },
+        })
         if (request.mode === 'steer') agent.steer(message)
         else agent.followup(message)
         binding.commit()

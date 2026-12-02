@@ -2257,6 +2257,19 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-hooks-codex -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-hoshiori-onebot -->
+<a id="deepseek-aidsh-hoshiori-onebot"></a>
+
+## `@deepseek-ai/dsh-hoshiori-onebot`
+
+- `inject`: `satori` · `im` · `agents` · `sessions` · `tools`
+- `source`: [`packages/experimental/hoshiori-onebot/src/config.ts:29`](../packages/experimental/hoshiori-onebot/src/config.ts)
+
+```ts config-catalog
+export type OneBotConfig = ReturnType<typeof Config>
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-hoshiori-onebot -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-host-authentication-desktop -->
 <a id="deepseek-aidsh-host-authentication-desktop"></a>
 

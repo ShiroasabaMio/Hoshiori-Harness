@@ -10,8 +10,16 @@ import {
   discoverPluginDirs,
   parseDevWebArguments,
   renderIsolationOverlay,
+  renderScopedTsconfig,
+  resolvePackageClientTsconfig,
+  resolveScopedTargets,
+  resolveShellWatchInvocation,
+  resolveTsdownInvocation,
+  resolveTscInvocation,
+  shouldTriggerOnDemandRebuild,
   StageSupervisor,
   watchClientPlugins,
+  watchClientPluginsOnDemand,
 } from './dev-web.ts'
 import type { StageHandle } from './dev-web.ts'
 
@@ -76,13 +84,22 @@ describe('StageSupervisor', () => {
 })
 
 describe('parseDevWebArguments', () => {
-  it('builds, serves, and watches natively by default', () => {
-    expect(parseDevWebArguments([])).toEqual({ skipBuild: false, serve: true, pollInterval: undefined, appArgs: [], isolate: [] })
+  it('builds, serves, and watches natively in ondemand mode by default', () => {
+    expect(parseDevWebArguments([])).toEqual({
+      skipBuild: false,
+      serve: true,
+      pollInterval: undefined,
+      appArgs: [],
+      isolate: [],
+      scopes: [],
+      shell: 'auto',
+      watchMode: 'ondemand',
+    })
   })
 
-  it('reads the polling interval with its 500ms default', () => {
-    expect(parseDevWebArguments(['--poll']).pollInterval).toBe(500)
-    expect(parseDevWebArguments(['--poll=250']).pollInterval).toBe(250)
+  it('reads the polling interval with its 500ms default and switches watchMode to resident', () => {
+    expect(parseDevWebArguments(['--poll'])).toMatchObject({ pollInterval: 500, watchMode: 'resident' })
+    expect(parseDevWebArguments(['--poll=250'])).toMatchObject({ pollInterval: 250, watchMode: 'resident' })
   })
 
   it.each(['--poll=abc', '--poll=0', '--poll=-5', '--poll=1.5'])('rejects the polling interval %s', (flag) => {
@@ -91,8 +108,47 @@ describe('parseDevWebArguments', () => {
 
   it('separates its own flags from the arguments forwarded to dsh web', () => {
     expect(parseDevWebArguments(['--skip-build', '--poll', '--no-open', '--port', '8080'])).toEqual({
-      skipBuild: true, serve: true, pollInterval: 500, appArgs: ['--no-open', '--port', '8080'], isolate: [],
+      skipBuild: true,
+      serve: true,
+      pollInterval: 500,
+      appArgs: ['--no-open', '--port', '8080'],
+      isolate: [],
+      scopes: [],
+      shell: 'auto',
+      watchMode: 'resident',
     })
+  })
+
+  it('supports explicit --watch-mode and rejects --poll with ondemand', () => {
+    expect(parseDevWebArguments(['--watch-mode', 'resident']).watchMode).toBe('resident')
+    expect(parseDevWebArguments(['--watch-mode=ondemand']).watchMode).toBe('ondemand')
+    expect(() => parseDevWebArguments(['--watch-mode=fast'])).toThrow('--watch-mode must be ondemand or resident')
+    expect(() => parseDevWebArguments(['--poll', '--watch-mode=ondemand'])).toThrow('--poll requires --watch-mode=resident')
+  })
+
+  it('collects --scope selectors across repeated and comma-separated flags', () => {
+    expect(parseDevWebArguments([
+      '--scope', 'ui-theme',
+      '--scope=ui-settings-general,ui-theme',
+      '--scope', 'changed',
+      '--with-shell',
+    ])).toMatchObject({
+      scopes: ['ui-theme', 'ui-settings-general', 'changed'],
+      shell: 'always',
+    })
+  })
+
+  it.each([
+    ['--scope', '--scope needs a package selector'],
+    ['--scope=', '--scope needs a package selector'],
+    ['--scope=ui-theme,', '--scope needs a package selector'],
+  ])('rejects malformed scope flag %s', (flag, message) => {
+    expect(() => parseDevWebArguments([flag])).toThrow(message)
+  })
+
+  it('rejects combining --with-shell and --no-shell', () => {
+    expect(() => parseDevWebArguments(['--with-shell', '--no-shell']))
+      .toThrow('--with-shell and --no-shell cannot be combined')
   })
 
   it('runs only the rebuild watchers with --no-serve', () => {
@@ -227,7 +283,7 @@ it('rebuilds a client-plugin bundle after its source changes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-dev-web-watch-'))
   let bundles: TsdownBundle[] = []
   try {
-    await symlink(join(import.meta.dirname, '..', 'node_modules'), join(root, 'node_modules'), 'dir')
+    await symlink(join(import.meta.dirname, '..', 'node_modules'), join(root, 'node_modules'), 'junction')
     await writeFile(join(root, 'package.json'), JSON.stringify({ name: '@dsh-test/dev-web-watch', private: true, type: 'module' }))
     await writeFile(join(root, 'tsdown.config.ts'), `
 import { defineConfig } from 'tsdown'
@@ -257,3 +313,139 @@ export default defineConfig({
     await rm(root, { recursive: true, force: true })
   }
 }, 20_000)
+
+describe('scoped dev-web helpers', () => {
+  it('narrows plugins and skips shell watch automatically when only dynamic plugins are scoped', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-dev-web-scope-'))
+    try {
+      await mkdir(join(root, 'packages/client/ui-theme'), { recursive: true })
+      await mkdir(join(root, 'packages/client/ui-settings-general'), { recursive: true })
+      await mkdir(join(root, 'packages/client/linked-lib'), { recursive: true })
+      await writeFile(join(root, 'packages/client/ui-theme/package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-client-ui-theme' }))
+      await writeFile(join(root, 'packages/client/ui-settings-general/package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-client-ui-settings-general' }))
+      await writeFile(join(root, 'packages/client/linked-lib/package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-client-linked-lib' }))
+
+      const plugins = ['packages/client/ui-theme', 'packages/client/ui-settings-general']
+      const libs = ['packages/client/linked-lib']
+
+      expect(resolveScopedTargets(root, plugins, libs, ['ui-theme', '@deepseek-ai/dsh-client-ui-settings-general'], 'auto')).toEqual({
+        pluginDirs: plugins,
+        libraryDirs: [],
+        watchShell: false,
+      })
+      expect(resolveScopedTargets(root, plugins, libs, ['linked-lib'], 'auto')).toEqual({
+        pluginDirs: [],
+        libraryDirs: libs,
+        watchShell: true,
+      })
+      expect(resolveScopedTargets(root, plugins, libs, ['ui-theme'], 'always').watchShell).toBe(true)
+      expect(resolveScopedTargets(root, plugins, libs, [], 'never').watchShell).toBe(false)
+      expect(() => resolveScopedTargets(root, plugins, libs, ['nonexistent'], 'auto'))
+        .toThrow('--scope "nonexistent" matched no client plugin or library package')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('renders a temporary scoped tsconfig preferring tsconfig.client.json over tsconfig.json', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-dev-web-tsconfig-'))
+    try {
+      await mkdir(join(root, 'packages/client/ui-theme'), { recursive: true })
+      await mkdir(join(root, 'packages/client/ui-slots'), { recursive: true })
+      await mkdir(join(root, 'apps/web'), { recursive: true })
+      await writeFile(join(root, 'packages/client/ui-theme/tsconfig.client.json'), '{}\n')
+      await writeFile(join(root, 'packages/client/ui-theme/tsconfig.json'), '{}\n')
+      await writeFile(join(root, 'packages/client/ui-slots/tsconfig.json'), '{}\n')
+      await writeFile(join(root, 'apps/web/tsconfig.json'), '{}\n')
+
+      expect(resolvePackageClientTsconfig(root, 'packages/client/ui-theme')).toMatch(/packages\/client\/ui-theme\/tsconfig\.client\.json$/u)
+      expect(resolvePackageClientTsconfig(root, 'packages/client/ui-slots')).toMatch(/packages\/client\/ui-slots\/tsconfig\.json$/u)
+
+      const parsed = JSON.parse(renderScopedTsconfig(root, ['packages/client/ui-theme', 'packages/client/ui-slots'], true)) as {
+        files: string[]
+        references: { path: string }[]
+      }
+      expect(parsed.files).toEqual([])
+      expect(parsed.references.map(ref => ref.path)).toEqual([
+        resolvePackageClientTsconfig(root, 'packages/client/ui-theme'),
+        resolvePackageClientTsconfig(root, 'packages/client/ui-slots'),
+        resolvePackageClientTsconfig(root, 'apps/web'),
+      ])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('resolves direct vite and tsc node entrypoints when installed in the workspace', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-dev-web-bins-'))
+    try {
+      await mkdir(join(root, 'apps/web/node_modules/vite/bin'), { recursive: true })
+      await mkdir(join(root, 'node_modules/typescript/bin'), { recursive: true })
+      await writeFile(join(root, 'apps/web/node_modules/vite/bin/vite.js'), '')
+      await writeFile(join(root, 'node_modules/typescript/bin/tsc'), '')
+
+      const shellWatch = resolveShellWatchInvocation(root)
+      expect(shellWatch.command).toBe(process.execPath)
+      expect(shellWatch.args[0]).toBe('--optimize-for-size')
+      expect(shellWatch.args[1]).toMatch(/vite[\\/]bin[\\/]vite\.js$/u)
+      expect(shellWatch.cwd).toBe(join(root, 'apps/web'))
+
+      const tscWatch = resolveTscInvocation(root)
+      expect(tscWatch.command).toBe(process.execPath)
+      expect(tscWatch.prefixArgs[0]).toBe('--optimize-for-size')
+      expect(tscWatch.prefixArgs[1]).toMatch(/typescript[\\/]bin[\\/]tsc$/u)
+      expect(tscWatch.local).toBe(false)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('filters on-demand rebuild inputs and ignores tsdown output artifacts', () => {
+    expect(shouldTriggerOnDemandRebuild('src/client/index.ts')).toBe(true)
+    expect(shouldTriggerOnDemandRebuild('src\\styles\\theme.css')).toBe(true)
+    expect(shouldTriggerOnDemandRebuild('lib/types/index.js')).toBe(true)
+    expect(shouldTriggerOnDemandRebuild('package.json')).toBe(true)
+    expect(shouldTriggerOnDemandRebuild('tsdown.config.ts')).toBe(true)
+    expect(shouldTriggerOnDemandRebuild('lib/client.js')).toBe(false)
+    expect(shouldTriggerOnDemandRebuild('lib/client.js.map')).toBe(false)
+    expect(shouldTriggerOnDemandRebuild('lib/types/index.d.ts')).toBe(false)
+    expect(shouldTriggerOnDemandRebuild('lib/tsconfig.client.tsbuildinfo')).toBe(false)
+    expect(shouldTriggerOnDemandRebuild('tests/foo.spec.ts')).toBe(false)
+    expect(shouldTriggerOnDemandRebuild('node_modules/pkg/index.js')).toBe(false)
+  })
+
+  it('rebuilds a package on demand when its source changes and exits cleanly', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-dev-web-ondemand-'))
+    let watcher: AsyncDisposable | undefined
+    try {
+      await symlink(join(import.meta.dirname, '..', 'node_modules'), join(root, 'node_modules'), 'junction')
+      await writeFile(join(root, 'package.json'), JSON.stringify({ name: '@dsh-test/dev-web-ondemand', private: true, type: 'module' }))
+      await writeFile(join(root, 'tsdown.config.ts'), `
+import { defineConfig } from 'tsdown'
+export default defineConfig({
+  entry: { client: 'src.ts' }, outDir: 'lib', format: 'cjs', platform: 'browser', dts: false, clean: false,
+  outputOptions: { entryFileNames: 'client.js' },
+})
+`)
+      const sourcePath = join(root, 'src.ts')
+      const bundlePath = join(root, 'lib/client.js')
+      await writeFile(sourcePath, 'export const version = "ondemand-v1"\n')
+
+      expect(resolveTsdownInvocation(root).command).toBe(process.execPath)
+      watcher = watchClientPluginsOnDemand(root, ['.'], 40)
+
+      await new Promise(resolve => setTimeout(resolve, 150))
+      await writeFile(sourcePath, 'export const version = "ondemand-v2"\n')
+      await expect.poll(async () => {
+        try {
+          return (await readFile(bundlePath, 'utf8')).includes('ondemand-v2')
+        } catch {
+          return false
+        }
+      }, { timeout: 15_000 }).toBe(true)
+    } finally {
+      if (watcher !== undefined) await watcher[Symbol.asyncDispose]()
+      await rm(root, { recursive: true, force: true })
+    }
+  }, 20_000)
+})

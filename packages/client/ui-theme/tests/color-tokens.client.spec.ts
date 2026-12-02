@@ -47,6 +47,7 @@ function colorViolations(css: string): string[] {
   return parseRules(css).flatMap(rule => rule.declarations
     .filter(([property, value]) => !EXEMPT_PROPERTIES.test(property) && (
       value.includes('--dsw-static-')
+      || value.includes('--ho-color-')
       || [...value.matchAll(LITERAL_COLOR)].some(([literal = '']) => !transparentLiteral(literal))
     ))
     .map(([property, value]) => `${rule.selectors.join(', ')} { ${property}: ${value} }`))

@@ -34,6 +34,7 @@ import { applyTools } from './tools.ts'
 
 export type * from './api.ts'
 export { ImError } from './error.ts'
+export { deliveryMessageId } from './sessions.ts'
 export type { ImMediaFileItem, ImMediaItem, ImMediaKind, ImMediaRef } from './media.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -91,6 +92,7 @@ export class ImService extends Service implements ImApi {
    */
   private readonly home: Context
   private readonly sources = new Map<string, ImSourceConfig>()
+  private readonly ownedSources = new Map<string, readonly ImSourceConfig[]>()
   private timer: ReturnType<typeof setInterval> | undefined
   private closing = false
 
@@ -113,6 +115,7 @@ export class ImService extends Service implements ImApi {
     // publication completes, long after both exist.
     this.sender = new ImSender(ctx, config, {
       store: this.store,
+      sources: bot => this.activeSources(bot),
       sessions: this.sessions,
       announced: key => this.intake.announced(key),
       onResult: (bot, result) => { if (this.closing) this.recordOutbound(bot, result) },
@@ -120,6 +123,7 @@ export class ImService extends Service implements ImApi {
     const dispatcher = config.defaultDispatch === undefined ? undefined : new ImDispatcher(config.defaultDispatch, this.sessions)
     this.dispatcher = dispatcher
     this.intake = new ImIntake(ctx, config, this.store, {
+      sources: bot => this.activeSources(bot),
       event: (message, source) => this.event(message, source),
       ...dispatcher === undefined ? {} : { unhandled: (event: ImMessageEvent) => dispatcher.handle(event) },
     })
@@ -267,13 +271,40 @@ export class ImService extends Service implements ImApi {
     }, this.config.retryIntervalMs)
   }
 
+  /** Replace operator rules for one bot for the lifetime of the calling plugin. */
+  registerBotSources(bot: string, rules: readonly ImSourceConfig[]): () => Promise<void> {
+    const scoped = this.ctx
+    const snapshot = rules.map(rule => ({ ...rule,
+      ...(rule.users === undefined ? {} : { users: [...rule.users] }),
+      ...(rule.chats === undefined ? {} : { chats: [...rule.chats] }),
+    }))
+    return scoped.effect(() => {
+      const ids = new Set(this.activeSources().filter(source => source.bot !== bot).map(source => source.id))
+      if (!bot.trim() || this.ownedSources.has(bot) || snapshot.some(rule => {
+        if (rule.bot !== bot || !rule.id.trim() || ids.has(rule.id)) return true
+        ids.add(rule.id)
+        return false
+      })) throw new ImError('configuration', 'Conflicting plugin-owned IM sources.')
+      this.ownedSources.set(bot, snapshot)
+      return () => { this.ownedSources.delete(bot) }
+    })
+  }
+
+  private activeSources(bot?: string): readonly ImSourceConfig[] {
+    if (bot !== undefined) {
+      const owned = this.ownedSources.get(bot)
+      if (owned !== undefined) return owned
+    }
+    return [...this.config.sources.filter(source => !this.ownedSources.has(source.bot)), ...[...this.ownedSources.values()].flat()]
+  }
+
   /**
    * Configured admission rule by id.
    * @param id - the operator id of the source.
    * @returns the source, or undefined when no source carries that id.
    */
-  source(id: string): ImSourceConfig | undefined {
-    return this.sources.get(id)
+  source(id: string, bot?: string): ImSourceConfig | undefined {
+    return this.activeSources(bot).find(source => source.id === id)
   }
 
   /**
@@ -357,7 +388,7 @@ export class ImService extends Service implements ImApi {
     if (message.chat.id !== record.ref.id) {
       throw new ImError('access', `Message ${id} belongs to chat ${message.chat.id}, not ${record.ref.id}.`)
     }
-    const source = admit([...this.sources.values()], bot.id, message)
+    const source = admit(this.activeSources(bot.id), bot.id, message)
     if (source === undefined) throw new ImError('access', `Message ${id} of chat ${chat} is admitted by no source.`)
     const draft = draftOf(bot, message, source, 'platform')
     if (inputBytes(draft) > this.config.maxInputBytes) {
@@ -416,7 +447,7 @@ export class ImService extends Service implements ImApi {
   status(): ImStatus {
     return {
       bots: this.home.bots.map(bot => ({ id: bot.id, platform: bot.platform, sid: bot.sid, status: bot.status })),
-      sources: [...this.sources.values()],
+      sources: [...this.activeSources()],
       sessions: this.sessions.list(),
       pendingDeliveries: this.sessions.pendingDeliveries(),
       pendingMessages: this.store.pending().length,

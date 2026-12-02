@@ -1,0 +1,18 @@
+# Applies after both user patch layers. The Windows launcher owns this listener.
+- id: webserver
+  disabled: false
+  config:
+    host: !!js ctx.webStartup.host
+    port: 0
+- id: connection
+  disabled: false
+  config:
+    trustedHosts: []
+- id: authentication-token
+  disabled: true
+- id: web-runtime
+  disabled: false
+  config:
+    openBrowser: false
+    printUrl: false
+    surfaceContext: false

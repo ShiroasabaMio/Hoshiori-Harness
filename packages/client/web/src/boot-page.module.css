@@ -1,24 +1,24 @@
 /* The framework-free boot page cannot depend on theme delivery succeeding. */
 
 .boot {
-  --dsh-boot-label-primary: #0f1115;
-  --dsh-boot-label-secondary: #61666b;
-  --dsh-boot-label-tertiary: #81858c;
-  --dsh-boot-border: rgb(0 0 0 / 10%);
-  --dsh-boot-brand: #0f1115;
+  --dsh-boot-label-primary: #2b2838;
+  --dsh-boot-label-secondary: #58536e;
+  --dsh-boot-label-tertiary: #716b87;
+  --dsh-boot-border: rgb(89 74 153 / 14%);
+  --dsh-boot-brand: #8b78d6;
 
   height: 100%;
   display: grid;
   place-items: center;
-  background: var(--dsw-alias-bg-base, var(--dsh-boot-bg, Canvas));
+  background: var(--ho-star-mist-bg, var(--dsw-alias-bg-base, var(--dsh-boot-bg, #f8f7fc)));
 }
 
 :global(body[data-ds-dark-theme]) .boot {
-  --dsh-boot-label-primary: #f9fafb;
-  --dsh-boot-label-secondary: #cfd3d6;
-  --dsh-boot-label-tertiary: #adb2b8;
-  --dsh-boot-border: rgb(255 255 255 / 12%);
-  --dsh-boot-brand: #f9fafb;
+  --dsh-boot-label-primary: #f3effc;
+  --dsh-boot-label-secondary: #cfc7e4;
+  --dsh-boot-label-tertiary: #a297be;
+  --dsh-boot-border: rgb(202 180 246 / 18%);
+  --dsh-boot-brand: #9f8ce8;
 }
 
 .card {

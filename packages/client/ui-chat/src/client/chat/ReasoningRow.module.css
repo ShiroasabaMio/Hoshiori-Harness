@@ -18,7 +18,9 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--dsw-alias-bg-base);
+  background: var(--ho-header-glass-bg, var(--dsw-alias-bg-base));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .leading {
@@ -71,7 +73,9 @@
 }
 
 .thinkBody {
-  /* Indent under the title, which starts at leading (16 + delta) + gap 6. */
-  padding: 4px 0 4px calc(22px + var(--dsh-content-font-delta, 0px));
+  /* Delicate lavender starlight thread aligned under the leading icon. */
+  margin-left: 7px;
+  padding: 4px 0 4px calc(15px + var(--dsh-content-font-delta, 0px));
+  border-left: 1.5px solid var(--ho-think-border, var(--dsw-alias-brand-primary));
   min-width: 0;
 }

@@ -45,7 +45,7 @@ import {
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { defineDomain, domainTable, type Domain } from '@deepseek-ai/dsh-storage-domain'
 import {
-  ImChatKey, ImMessageKey, splitKey, type ImConfig, type ImMessage, type ImOutgoing, type ImSendOptions,
+  ImChatKey, ImMessageKey, splitKey, type ImConfig, type ImSourceConfig, type ImMessage, type ImOutgoing, type ImSendOptions,
   type ImSendResult, type ImSessionRecord, type ImSessions,
 } from './api.ts'
 import { ImError } from './error.ts'
@@ -56,6 +56,7 @@ import type { ImStore } from './store.ts'
 
 /** What the sender writes through and checks grants against: the message store and the session lookups. */
 export interface ImSenderDeps {
+  readonly sources?: (bot: string) => readonly ImSourceConfig[]
   store: ImStore
   /** The three lookups of the grants check and of the placement: session record, parent chain, last answered message. */
   sessions: Pick<ImSessions, 'of' | 'get' | 'trigger'>
@@ -329,7 +330,7 @@ export class ImSender {
   target(chat: ImChatKey, options: Pick<ImSendOptions, 'thread' | 'quote' | 'referrer'> = {}): Target {
     const known = this.deps.store.chat(chat)
     if (known === undefined) throw new ImError('access', `Chat ${chat} is not admitted to IM.`)
-    const source = this.config.sources.find(candidate => candidate.id === known.source)
+    const source = (this.deps.sources?.(known.bot) ?? this.config.sources).find(candidate => candidate.id === known.source)
     if (source === undefined || !admitsChat(source, known.bot, known.ref)) {
       throw new ImError('access', `Chat ${chat} is no longer admitted to IM.`)
     }

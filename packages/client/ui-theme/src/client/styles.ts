@@ -1,5 +1,7 @@
 /** Theme CSS is compiled into module resources; DPR presentation follows the plugin lifetime. */
 import type { Context } from '@deepseek-ai/cordis'
+import '../styles/tokens/primitives.css'
+import '../styles/tokens/semantic.css'
 import '../styles/base.css'
 import '../styles/corner-shape.css'
 import '../styles/design-platform.css'

@@ -19,17 +19,20 @@
 
 .markdown h1 {
   font: var(--dsw-font-markdown-h1);
-  margin: 32px 0 16px;
+  letter-spacing: -0.02em;
+  margin: 28px 0 14px;
 }
 
 .markdown h2 {
   font: var(--dsw-font-markdown-h2);
-  margin: 32px 0 16px;
+  letter-spacing: -0.015em;
+  margin: 26px 0 12px;
 }
 
 .markdown h3 {
   font: var(--dsw-font-markdown-h3);
-  margin: 32px 0 16px;
+  letter-spacing: -0.01em;
+  margin: 22px 0 10px;
 }
 
 .markdown h4 {

@@ -26,6 +26,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 // Type-only: pulls ctx.locale into this program.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import type {
@@ -42,6 +44,16 @@ import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.tsx'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
 import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
 import { GeneralSection, type GeneralSectionInjected } from './GeneralSection.tsx'
+import {
+  CommunicationChannelsIcon,
+  CommunicationChannelsSection,
+  type CommunicationChannelsSectionProps,
+} from './channels/CommunicationChannelsSection.tsx'
+import {
+  XingyaoSpacePage,
+  type XingyaoSpacePageProps,
+} from './xingyao/XingyaoSpacePage.tsx'
+import { registerHoshioriWorkspace } from './xingyao/register-hoshiori-workspace.ts'
 import { SettingsSectionView } from './SettingsSectionView.tsx'
 import { GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup, DataGroup, UpdatesGroup } from './GeneralGroup.tsx'
 import { CurrentVersionRow, type CurrentVersionRowInjected } from './CurrentVersionRow.tsx'
@@ -58,6 +70,10 @@ export type {
 export type {
   GeneralSectionComponentProps,
 } from './GeneralSection.tsx'
+export type { CommunicationChannelsSectionProps }
+export { CommunicationChannelsSection }
+export type { XingyaoSpacePageProps }
+export { XingyaoSpacePage }
 export type { SettingsDocumentActionInjected, SettingsDocumentActionProps } from './SettingsDocumentAction.tsx'
 export type { SettingsDocumentState } from './settings-document-store.ts'
 export { SettingsDocumentStore } from './settings-document-store.ts'
@@ -353,6 +369,20 @@ export function apply(ctx: ClientContext): void {
       } } }
     },
   }, GeneralSection))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'communication-channels',
+    order: 35,
+    label: () => t('channels.nav'),
+    locale: NS,
+  }, CommunicationChannelsSection))
+  ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+    name: 'settings.section.icon',
+    id: 'communication-channels',
+    locale: NS,
+  }, CommunicationChannelsIcon))
+  // Hoshiori Subject Workspace: registered via dedicated decoupled module.
+  registerHoshioriWorkspace(ctx, t, NS)
   // The page's module system applies no plugin update from another Host release; this dialog offers the reload.
   const releasePromptInjected = (): HostReleasePromptInjected => ({
     dismissRelease: () => { ctx.modules.entries.dismissRelease() },

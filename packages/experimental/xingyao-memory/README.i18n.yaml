@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/xingyao-memory/README.md
+/:
+  en: 6d9f48e13cb755db
+  zh: 682b6b9ce057af12
+/deepseek-ai-dsh-experimental-xingyao-memory:
+  en: 1d7fa616a70eb51a
+  zh: ea3154e76f665efe
+/deepseek-ai-dsh-experimental-xingyao-memory/summary:
+  en: a654ff83d829f912
+  zh: 6a7ed09b4488ddb0
+/deepseek-ai-dsh-experimental-xingyao-memory/table-of-contents:
+  en: 25126a7e6ff3c9c1
+  zh: 43fb35f58d323475
+/deepseek-ai-dsh-experimental-xingyao-memory/manage-memories:
+  en: 4d153f14e9476629
+  zh: 664adf2e807c8890
+/deepseek-ai-dsh-experimental-xingyao-memory/understand-the-implementation:
+  en: 5d886ef7463df8a7
+  zh: f55995a7c2cc5db1
+/deepseek-ai-dsh-experimental-xingyao-memory/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-experimental-xingyao-memory/model-experience/long-term-recall:
+  en: 8ed852f390a6180c
+  zh: dd907915b11e46df
+/deepseek-ai-dsh-experimental-xingyao-memory/model-experience/long-term-recall/what-the-model-sees:
+  en: 171be7a2f8704e4d
+  zh: e79c39aba495cd52
+/deepseek-ai-dsh-experimental-xingyao-memory/model-experience/long-term-recall/token-cost:
+  en: 058924c27f1b66e5
+  zh: b8a28be8467d9d19
+/deepseek-ai-dsh-experimental-xingyao-memory/model-experience/long-term-recall/kv-cache-effect:
+  en: c03566ea1012cd8f
+  zh: 7dbe953d4d668e2d
+/deepseek-ai-dsh-experimental-xingyao-memory/known-limitations-and-deferred-work:
+  en: b3279504f516de40
+  zh: c256c551a15f85e4
