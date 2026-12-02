@@ -6,7 +6,13 @@
 
 Hoshiori 面向用户的唯一入口是 Windows 桌面客户端。按产品决策排除 Electron，采用 Tauri 2 + WebView2 + 独立 Node Core。Tauri 负责窗口、托盘和进程管理，WebView2 复用现有界面。独立 Node Core 保留 DSH/Cordis 插件与数据，并为后续原生客户端留出独立的进程接口。Windows 客户端使用与现有原型相同的内部 `web` profile 和 `DSH_HOME`，默认目录为 `~/.hoshiori`。继续使用同一个数据目录即可访问原有会话和 OneBot 绑定。上游 DSH 的平台发布命令及内部 Web 调试命令仍在仓库中。入口变更见 [升级指南](docs/upgrade-guide/v0.2.3-alpha.3/hoshiori-desktop-entry/guide.zh.md)。
 
-Windows x64 安装包为 `apps/hoshiori-desktop/src-tauri/target/release/bundle/nsis/Hoshiori_0.1.1_x64-setup.exe`，大小 417.43 MiB（437,704,469 字节），未签名，内置 Node 24.22.3。SHA-256 为 `FAF339A1D98B0ECFD032CDDCE8C44E8DBFC9EEDEDE0AF9C8E278A8085B7D4B91`。旧版 `0.1.0` 安装包已清理。要从开始菜单使用这次的构建，运行安装包一次。源码调试版可通过仓库命令启动。
+Windows x64 安装包为 `apps/hoshiori-desktop/src-tauri/target/release/bundle/nsis/Hoshiori_0.1.2_x64-setup.exe`，大小 170.51 MiB（178,793,376 字节），未签名，内置 Node 24.22.3。SHA-256 为 `B960D60A1E18B457DA1A694E9E5217A1B29DF9DBEBCFFE7BF5DC6B325766B963`。旧版 `0.1.0`/`0.1.1` 安装包已清理。要从开始菜单使用这次的构建，运行安装包一次（已安装旧版可直接覆盖升级，保留 `~/.hoshiori` 数据）。源码调试版可通过仓库命令启动。
+
+### v0.1.2 更新与极速瘦身优化
+
+- **安装包瘦身与安装提速**：`webviewInstallMode` 改为 `downloadBootstrapper`、NSIS 压缩改为 `zlib`，并在 `scripts/desktop.ts` 中新增 `prunePayload` 裁剪 23,955 个非运行期碎文件（182.7 MiB）；安装包从 417.43 MiB 降至 170.51 MiB（-59.2%），总打包时间降至 4 分 43 秒。
+- **托盘「检查更新」**：新增 `src-tauri/src/updater.rs`，通过系统 `curl.exe` 查询 `ShiroasabaMio/Hoshiori-Harness` 的 GitHub Releases，发现新版本时弹 Windows 通知并打开 Release 下载页。
+- **NSIS 中文覆盖升级**：配置 `SimpChinese` 简体中文安装界面与 `currentUser` 模式，覆盖安装平滑替换旧版。
 
 ### v0.1.1 桌面端优化
 

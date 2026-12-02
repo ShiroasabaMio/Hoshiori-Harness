@@ -1,6 +1,6 @@
 /** Build and launch the Windows desktop product from the repository. */
 import { spawn } from 'node:child_process'
-import { access, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, cp, lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -23,6 +23,115 @@ function run(file: string, args: string[], cwd: string, env = process.env): Prom
       else reject(new Error(`${file} exited with ${code ?? signal}`))
     })
   })
+}
+
+const PRUNE_DIR_NAMES = new Set([
+  '__tests__',
+  'test',
+  'tests',
+  'docs',
+  'example',
+  'examples',
+  '.github',
+  'coverage',
+])
+
+const PRUNE_FILE_SUFFIXES = [
+  '.d.ts',
+  '.d.mts',
+  '.d.cts',
+  '.d.ts.map',
+  '.js.map',
+  '.mjs.map',
+  '.cjs.map',
+  '.css.map',
+  '.tsbuildinfo',
+]
+
+const PRUNE_EXACT_FILES = new Set([
+  '.npmignore',
+  '.gitignore',
+  '.editorconfig',
+  '.eslintrc',
+  '.eslintrc.js',
+  '.eslintrc.json',
+  '.prettierrc',
+  '.prettierrc.json',
+  'tsconfig.json',
+  'tsconfig.tsbuildinfo',
+])
+
+const NON_WIN_X64_PREBUILD = /^(?:darwin|linux|android|freebsd|openbsd|sunos|win32-(?:ia32|arm64))(?:-|$)/iu
+
+function shouldPruneFile(name: string): boolean {
+  const lower = name.toLowerCase()
+  if (PRUNE_EXACT_FILES.has(lower)) return true
+  if (PRUNE_FILE_SUFFIXES.some(suffix => lower.endsWith(suffix))) return true
+  if (/^(?:readme|changelog|history|contributing)(?:\.[a-z0-9]+)?$/iu.test(name)) return true
+  return false
+}
+
+async function dirStats(dir: string): Promise<{ files: number; bytes: number }> {
+  let files = 0
+  let bytes = 0
+  const entries = await readdir(dir, { withFileTypes: true })
+  for (const entry of entries) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      const sub = await dirStats(full)
+      files += sub.files
+      bytes += sub.bytes
+    } else {
+      const stat = await lstat(full)
+      files += 1
+      bytes += stat.size
+    }
+  }
+  return { files, bytes }
+}
+
+async function pruneNodeModules(dir: string, parentName = ''): Promise<{ removedFiles: number; removedBytes: number }> {
+  let removedFiles = 0
+  let removedBytes = 0
+  const entries = await readdir(dir, { withFileTypes: true })
+  for (const entry of entries) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      const lower = entry.name.toLowerCase()
+      const isNonWinPrebuild = (parentName === 'prebuilds' || parentName === 'prebuild') && NON_WIN_X64_PREBUILD.test(entry.name)
+      if (PRUNE_DIR_NAMES.has(lower) || isNonWinPrebuild) {
+        const stats = await dirStats(full)
+        await rm(full, { recursive: true, force: true })
+        removedFiles += stats.files
+        removedBytes += stats.bytes
+        continue
+      }
+      const sub = await pruneNodeModules(full, lower)
+      removedFiles += sub.removedFiles
+      removedBytes += sub.removedBytes
+    } else if (shouldPruneFile(entry.name)) {
+      const stat = await lstat(full)
+      await rm(full, { force: true })
+      removedFiles += 1
+      removedBytes += stat.size
+    }
+  }
+  return { removedFiles, removedBytes }
+}
+
+async function prunePayload(payload: string): Promise<void> {
+  const nodeModules = join(payload, 'node_modules')
+  try {
+    await access(nodeModules)
+  } catch {
+    return
+  }
+  const { removedFiles, removedBytes } = await pruneNodeModules(nodeModules)
+  const remaining = await dirStats(payload)
+  const mb = (n: number) => `${(n / (1024 * 1024)).toFixed(1)} MiB`
+  console.log(
+    `[hoshiori-bundle] Pruned ${removedFiles} non-runtime files (${mb(removedBytes)}); remaining payload: ${remaining.files} files (${mb(remaining.bytes)}).`,
+  )
 }
 
 async function resolveNsisEnv(baseEnv: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
@@ -70,6 +179,7 @@ if (mode === 'dev' || mode === 'start') {
       `--config.pnpmfile=${join(root, 'scripts/python-runtime-deploy.pnpmfile.mjs')}`,
       '--config.link-workspace-packages=true', '--config.hoist-workspace-packages=false', payload], root)
     await materializeStagedLinks(payload)
+    await prunePayload(payload)
     const nodeExe = join(payload, 'node.exe')
     await cp(join(node, 'bin', 'node.exe'), nodeExe)
     await run(nodeExe, ['--test', join(app, 'tests', 'core.test.mjs')], directory,

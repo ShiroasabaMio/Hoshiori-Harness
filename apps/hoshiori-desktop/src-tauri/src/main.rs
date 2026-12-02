@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod core_process;
+mod updater;
 mod webview;
 
 use std::{
@@ -33,6 +34,7 @@ struct Desktop {
     current_stop: Mutex<Option<mpsc::Sender<()>>>,
     allowed: Arc<Mutex<Option<Url>>>,
     auth: Arc<webview::AuthState>,
+    checking_update: AtomicBool,
     quitting: AtomicBool,
     stopped: AtomicBool,
 }
@@ -98,6 +100,46 @@ fn restart_core(app: &AppHandle) {
     stop_current_core(&state);
 }
 
+fn check_updates(app: &AppHandle) {
+    let state = app.state::<Desktop>();
+    if state.checking_update.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    let current = app.package_info().version.to_string();
+    thread::spawn(move || {
+        let outcome = updater::check_for_updates(&current);
+        let ui = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            ui.state::<Desktop>()
+                .checking_update
+                .store(false, Ordering::Release);
+            match outcome {
+                updater::UpdateOutcome::Available { latest, url } => {
+                    notify(
+                        &ui,
+                        &format!("发现新版本 {latest}（当前 v{current}），正在打开下载页面…"),
+                    );
+                    updater::open_release_url(&url);
+                }
+                updater::UpdateOutcome::UpToDate { current } => {
+                    notify(&ui, &format!("当前已是最新版本（v{current}）。"));
+                }
+                updater::UpdateOutcome::NoReleaseYet { current } => {
+                    notify(
+                        &ui,
+                        &format!("当前版本 v{current}，暂未检测到已发布的更新包。"),
+                    );
+                }
+                updater::UpdateOutcome::Failed(reason) => {
+                    eprintln!("Update check failed: {reason}");
+                    notify(&ui, "检查更新失败，请检查网络连接后重试。");
+                }
+            }
+        });
+    });
+}
+
 fn quit(app: &AppHandle) {
     let state = app.state::<Desktop>();
     state.quitting.store(true, Ordering::Release);
@@ -143,6 +185,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         current_stop: Mutex::new(None),
         allowed: Arc::clone(&allowed),
         auth: Arc::clone(&auth),
+        checking_update: AtomicBool::new(false),
         quitting: AtomicBool::new(false),
         stopped: AtomicBool::new(false),
     });
@@ -152,10 +195,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let log_menu_dir = log_dir.clone();
     let open = MenuItem::with_id(app, "open", "打开 Hoshiori", true, None::<&str>)?;
     let restart = MenuItem::with_id(app, "restart", "重启 Hoshiori Core", true, None::<&str>)?;
+    let update = MenuItem::with_id(app, "update", "检查更新", true, None::<&str>)?;
     let test = MenuItem::with_id(app, "notify", "发送测试通知", true, None::<&str>)?;
     let logs = MenuItem::with_id(app, "logs", "打开日志目录", true, None::<&str>)?;
     let exit = MenuItem::with_id(app, "quit", "退出 Hoshiori", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &restart, &test, &logs, &exit])?;
+    let menu = Menu::with_items(app, &[&open, &restart, &update, &test, &logs, &exit])?;
     TrayIconBuilder::with_id("hoshiori")
         .icon(
             app.default_window_icon()
@@ -178,6 +222,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "open" => show(app),
             "restart" => restart_core(app),
+            "update" => check_updates(app),
             "notify" => notify(app, "Hoshiori 可以发送 Windows 通知。"),
             "logs" => {
                 let explorer = std::env::var_os("SystemRoot")
