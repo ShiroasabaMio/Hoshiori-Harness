@@ -15,10 +15,11 @@ const host = '127.10.20.30'
 const secret = 'J'.repeat(43)
 const cookie = `dsh-desktop-session=${secret}`
 const entry = process.env.HOSHIORI_CORE_ENTRY ?? fileURLToPath(new URL('../core.mjs', import.meta.url))
+const coreExe = process.env.HOSHIORI_CORE_EXE
 
 async function fixture(t, message) {
   const home = await mkdtemp(join(tmpdir(), 'hoshiori-core-test-'))
-  const child = spawn(process.execPath, [entry], {
+  const child = spawn(coreExe ?? process.execPath, coreExe ? [] : [entry], {
     cwd: home,
     env: { ...process.env, DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1', NODE_OPTIONS: '', NODE_PATH: '' },
     stdio: ['pipe', 'pipe', 'pipe'],

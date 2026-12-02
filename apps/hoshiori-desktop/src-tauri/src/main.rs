@@ -150,10 +150,18 @@ fn quit(app: &AppHandle) {
     }
 }
 
-fn runtime(app: &AppHandle) -> tauri::Result<(PathBuf, PathBuf, PathBuf)> {
+fn runtime(app: &AppHandle) -> tauri::Result<(PathBuf, Option<PathBuf>, PathBuf)> {
     if !tauri::is_dev() {
         let root = app.path().resource_dir()?.join("runtime");
-        return Ok((root.join("node.exe"), root, app.path().home_dir()?));
+        let sea = root.join("hoshiori-core.exe");
+        if sea.is_file() {
+            return Ok((sea, None, app.path().home_dir()?));
+        }
+        return Ok((
+            root.join("node.exe"),
+            Some(root.join("core.mjs")),
+            app.path().home_dir()?,
+        ));
     }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let app_dir = root.parent().expect("desktop app dir").to_path_buf();
@@ -173,7 +181,7 @@ fn runtime(app: &AppHandle) -> tauri::Result<(PathBuf, PathBuf, PathBuf)> {
         .into());
     }
     let cwd = app_dir.join("../..").canonicalize()?;
-    Ok((node, app_dir, cwd))
+    Ok((node, Some(app_dir.join("core.mjs")), cwd))
 }
 
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
@@ -287,8 +295,14 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
             let result = runtime(&app)
                 .map_err(io::Error::other)
-                .and_then(|(node, root, cwd)| {
-                    core_process::supervise(&node, &root, &cwd, &log_file, stop_rx, |endpoint| {
+                .and_then(|(node, script, cwd)| {
+                    core_process::supervise(
+                        &node,
+                        script.as_deref(),
+                        &cwd,
+                        &log_file,
+                        stop_rx,
+                        |endpoint| {
                         let app = app.clone();
                         let ui = app.clone();
                         let window = window.clone();

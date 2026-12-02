@@ -1,19 +1,24 @@
 # Hoshiori Windows 桌面交接
 
-更新于 2026-12-03。开发目录为 Windows 上的 `E:\Projects\Hoshiori`，远端为 `origin`（`https://github.com/ShiroasabaMio/Hoshiori-Harness.git`），分支为 `hoshiori-dev`，基线提交为 `1d64de3601`（已打标签 `v0.1.2`，前序标签 `v0.1.1`）。接手时先看 `git status --short`（注：工作树中部分 `.ts`/`.tsx` 若仅显示 CRLF/LF 换行符差异，提交时请按任务文件精准 `git add`）。项目总约定见 [AGENTS.md](AGENTS.md)。
+更新于 2026-12-03。开发目录为 Windows 上的 `E:\Projects\Hoshiori`，远端为 `origin`（`https://github.com/ShiroasabaMio/Hoshiori-Harness.git`），分支为 `hoshiori-dev`，已打标签 `v0.2.0`（前序标签 `v0.1.1`、`v0.1.2`）。接手时先看 `git status --short`（注：工作树中部分 `.ts`/`.tsx` 若仅显示 CRLF/LF 换行符差异，提交时请按任务文件精准 `git add`）。项目总约定见 [AGENTS.md](AGENTS.md)。
 
-## 当前交付（v0.1.2）
+## 当前交付（v0.2.0）
 
-Hoshiori 面向用户的唯一入口是 Windows 桌面客户端。按产品决策排除 Electron，采用 **Tauri 2 + WebView2 + 独立 Node Core**。Tauri 负责窗口、托盘、更新检查和进程监督，WebView2 复用现有界面；独立 Node Core 保留 DSH/Cordis 插件与数据，并为后续原生客户端留出独立进程接口。客户端沿用内部 `web` profile 与 `DSH_HOME`（默认 `~/.hoshiori`），升级或覆盖安装时保留原有会话和 OneBot 绑定。入口变更见 [升级指南](docs/upgrade-guide/v0.2.3-alpha.3/hoshiori-desktop-entry/guide.zh.md)。
+Hoshiori 面向用户的唯一入口是 Windows 桌面客户端。按产品决策排除 Electron，采用 **Tauri 2 + WebView2 + 独立单文件 Node SEA Core**。Tauri 负责窗口、托盘、更新检查和进程监督，WebView2 复用现有界面；独立单文件 `hoshiori-core.exe`（由 `@yao-pkg/pkg --sea --compress Zstd` 打包）保留全部 DSH/Cordis 插件与数据，并为后续原生客户端留出独立进程接口。客户端沿用内部 `web` profile 与 `DSH_HOME`（默认 `~/.hoshiori`），升级或覆盖安装时保留原有会话和 OneBot 绑定。入口变更见 [升级指南](docs/upgrade-guide/v0.2.3-alpha.3/hoshiori-desktop-entry/guide.zh.md)。
 
-- **Windows x64 安装包**：`apps/hoshiori-desktop/src-tauri/target/release/bundle/nsis/Hoshiori_0.1.2_x64-setup.exe`
-- **体积**：170.51 MiB（178,793,376 字节，较 `v0.1.1` 的 417.43 MiB 瘦身 59.2%），未签名，内置 Node 24.22.3
-- **SHA-256**：`B960D60A1E18B457DA1A694E9E5217A1B29DF9DBEBCFFE7BF5DC6B325766B963`
+- **Windows x64 安装包**：`apps/hoshiori-desktop/src-tauri/target/release/bundle/nsis/Hoshiori_0.2.0_x64-setup.exe`
+- **体积**：**94.11 MiB**（98,680,298 字节，较 `v0.1.1` 的 417.43 MiB 瘦身 **77.5%**），未签名，内置 Node 24.22.3 SEA
+- **SHA-256**：`F6F8F7505CDF5C29367E6F2D007DB6FA3174924F4F457A39EB2A9D5C2242D66C`
+- **随包文件数**：安装落盘仅 **3 个文件**（`hoshiori.exe` + `runtime/hoshiori-core.exe` + `runtime/hoshiori-core-rg.exe`），彻底消除 2 万+ `node_modules` 碎文件写入与 Defender 逐个扫描瓶颈
 - **安装体验**：简体中文 NSIS 向导、`currentUser` 免提权覆盖升级、`zlib` 压缩、`downloadBootstrapper` WebView2 策略
-- **旧版清理**：`0.1.0` / `0.1.1` 安装包及 `.artifacts/` 旧 `hoshiori-release-*` 目录均已清理
+- **旧版清理**：`0.1.0` / `0.1.1` / `0.1.2` 安装包及 `.artifacts/` 旧 `hoshiori-release-*` 目录均已清理
 
 ### 近期迭代摘要
 
+- **v0.2.0（单文件 SEA Core，安装秒级化 + 体积破百兆）**
+  - `scripts/desktop.ts`：接入仓库内置 `@yao-pkg/pkg --sea --compress Zstd` 与 `deduplicateStagedWorkspacePackages`，将 Core 与全部运行时依赖压缩进单一 `hoshiori-core.exe`（Zstd 压缩比 30.0%），外加 `hoshiori-core-rg.exe`（总计 2 个运行时文件，154.3 MiB），并复用 `.artifacts/hoshiori-pkg-cache` 加速后续构建。
+  - `main.rs`、`core_process.rs`：Release 模式自动识别并直接启动 `runtime/hoshiori-core.exe`（同时向后兼容 `node.exe core.mjs` 与源码 `dev:desktop` 模式）。
+  - `tests/core.test.mjs`：支持 `HOSHIORI_CORE_EXE` 直接测试单文件 SEA Core，实测 3 项集成测试全部通过且冷启动由 ~5.8s 提速至 **2.6~3.7s**。
 - **v0.1.2（瘦身、提速与更新入口）**
   - `tauri.conf.json`：`webviewInstallMode` 改为 `downloadBootstrapper`，NSIS 压缩改为 `zlib`，启用 `SimpChinese` 界面与 `currentUser` 覆盖升级。
   - `scripts/desktop.ts`：新增 `prunePayload` 在随包 Core 测试前裁剪非运行期碎文件与非 win32-x64 prebuilds，实测裁剪 23,955 个文件（182.7 MiB），剩余 20,711 个文件（441.0 MiB），端到端打包耗时从 ~20 分钟降至 4 分 43 秒（283.2s）。
@@ -69,6 +74,10 @@ pnpm run build:check --serial
 
 ## 验收记录
 
+- **2026-12-03（v0.2.0）**：
+  - `cargo test --locked`：**3/3 通过**。
+  - 仓库外单文件 SEA Core 测试（`HOSHIORI_CORE_EXE=hoshiori-core.exe`）：**3/3 通过**，总耗时 6.6s（冷启动 2.6~3.7s）。
+  - NSIS 产出 `Hoshiori_0.2.0_x64-setup.exe`（94.11 MiB，仅 3 个落盘文件），源码与标签 `v0.2.0` 已推送至 `origin/hoshiori-dev`。
 - **2026-12-03（v0.1.2）**：
   - `cargo test --locked`：**3/3 通过**（`credential_is_scoped_to_the_owned_port_and_transport`、`rotate_log_preserves_previous_non_empty_session`、`semver_comparison_handles_prefixes_and_prereleases`）。
   - 随包 Node Core 测试（裁剪后 payload，仓库外执行）：**3/3 通过**（匿名拒绝、授权连接、跨源 WS 拒绝、显式关闭/EOF 退出、非法监听地址拒绝）。
@@ -80,8 +89,8 @@ pnpm run build:check --serial
 
 ## 下一步与遗留项
 
-1. **v0.1.2 实机交互验收（优先）**：
-   - 安装或覆盖升级 `Hoshiori_0.1.2_x64-setup.exe`，确认简体中文向导、安装速度改善及 `~/.hoshiori` 数据保留。
+1. **v0.2.0 实机交互验收（优先）**：
+   - 安装或覆盖升级 `Hoshiori_0.2.0_x64-setup.exe`，确认简体中文向导、秒级安装体验及 `~/.hoshiori` 数据保留。
    - 托盘验收：关窗后从托盘恢复（确认同 Core PID）、点击「发送测试通知」、点击「检查更新」、点击「重启 Hoshiori Core」（确认切回启动页并拉起新 Core PID 且原 `core.log` 轮转为 `core.prev.log`）、点击「退出 Hoshiori」（确认宿主与 Core 均退出）。
    - 故障恢复验收：单独结束 Core 进程，确认故障页出现、托盘可打开日志目录且点击「重启 Hoshiori Core」可直接恢复。
 2. **GitHub Release 发布（可选）**：如需让托盘「检查更新」命中真实版本，在 `ShiroasabaMio/Hoshiori-Harness` 上为标签 `v0.1.2` 创建 GitHub Release 并上传 `Hoshiori_0.1.2_x64-setup.exe`。

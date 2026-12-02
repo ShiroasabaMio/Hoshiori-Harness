@@ -117,7 +117,7 @@ fn read_status(
 /// Boot a Core, publish its endpoint once, and wait until the owner requests exit.
 pub(crate) fn supervise(
     node: &Path,
-    runtime: &Path,
+    script: Option<&Path>,
     cwd: &Path,
     log_path: &Path,
     stop: Receiver<()>,
@@ -140,8 +140,11 @@ pub(crate) fn supervise(
         1 + u16::from(address[2]) % 254
     );
     let secret = URL_SAFE_NO_PAD.encode(secret);
-    let mut child = Command::new(node)
-        .arg(runtime.join("core.mjs"))
+    let mut cmd = Command::new(node);
+    if let Some(script) = script {
+        cmd.arg(script);
+    }
+    let mut child = cmd
         .current_dir(cwd)
         .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .env_remove("NODE_OPTIONS")
