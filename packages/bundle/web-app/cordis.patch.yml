@@ -172,6 +172,8 @@
 
     - id: hoshiori-memes
       name: '@deepseek-ai/dsh-hoshiori-memes'
+    - id: hoshiori-onebot-bridge
+      name: '@deepseek-ai/dsh-hoshiori-onebot-bridge'
       config: {}
 
     - id: hoshiori-onebot

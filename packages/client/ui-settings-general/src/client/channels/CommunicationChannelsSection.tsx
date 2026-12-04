@@ -25,6 +25,7 @@ import { ConnectionStatusPanel } from './ConnectionStatusPanel.tsx'
 import { ConnectionSettingsPanel } from './ConnectionSettingsPanel.tsx'
 import { AccessControlPanel } from './AccessControlPanel.tsx'
 import { AgentBindingPanel } from './AgentBindingPanel.tsx'
+import { ProtocolBridgePanel } from './ProtocolBridgePanel.tsx'
 import { SnowLumaPanel } from './SnowLumaPanel.tsx'
 import css from './CommunicationChannels.module.css'
 
@@ -38,7 +39,7 @@ const CHANNEL_NAV_ITEMS: readonly { id: ChannelSectionId; label: string }[] = [
   { id: 'access', label: '好友与权限' },
   { id: 'rhythm', label: '聊天气质与群聊' },
   { id: 'binding', label: '模型与工作区' },
-  { id: 'snowluma', label: 'SnowLuma 配置' },
+  { id: 'snowluma', label: '协议端管理' },
 ]
 
 export interface CommunicationChannelsInjected {
@@ -614,6 +615,7 @@ export function CommunicationChannelsSection({
                 </div>
 
                 <div id="ch-sec-snowluma" className={css.anchorTarget}>
+                  <ProtocolBridgePanel />
                   <SnowLumaPanel snippet={snowLuma} loading={loadingSnowLuma} />
                 </div>
               </>

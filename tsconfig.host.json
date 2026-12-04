@@ -339,6 +339,7 @@
   ],
   "references": [
     { "path": "./packages/experimental/hoshiori-memes" },
+    { "path": "./packages/experimental/hoshiori-onebot-bridge" },
     { "path": "./packages/experimental/hoshiori-onebot" },
     { "path": "./packages/experimental/xingyao-core" },
     { "path": "./packages/experimental/xingyao-memory" },
