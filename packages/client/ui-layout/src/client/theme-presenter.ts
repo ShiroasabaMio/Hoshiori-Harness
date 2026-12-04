@@ -84,7 +84,7 @@ export class ThemePresenter {
     const scheme = snapshot.active.colorScheme
     document.documentElement.style.colorScheme = scheme
     document.documentElement.setAttribute(THEME_SOURCE_ATTRIBUTE,
-      snapshot.preference === 'system' ? 'system' : scheme)
+      snapshot.preference === 'system' && snapshot.presentationScheme === undefined ? 'system' : scheme)
     const body = document.body
     body.setAttribute(HOSHIORI_THEME_ATTRIBUTE, scheme)
     if (scheme === 'dark') body.setAttribute(DARK_ATTRIBUTE, '')

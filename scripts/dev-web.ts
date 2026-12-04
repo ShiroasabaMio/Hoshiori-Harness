@@ -19,7 +19,8 @@
  * MUST NOT run beside `pnpm run build` or `build:artifacts`: they write the same `lib/` and
  * `apps/web/dist/` trees. The build stage here finishes before any watcher starts.
  *
- * Usage: `pnpm run dev:web [--skip-build] [--no-serve] [--poll[=ms]] [--watch-mode <ondemand|resident>] [--scope <pkg>[,<pkg>...]]... [--with-shell|--no-shell] [--isolate <entry-id>[:mode]]... [dsh web arguments]`.
+ * Usage: `pnpm run dev:web [--skip-build] [--no-serve] [--poll[=ms]] [--watch-mode <ondemand|resident>]`
+ *   `[--scope <pkg>[,<pkg>...]]... [--with-shell|--no-shell] [--isolate <entry-id>[:mode]]... [dsh web arguments]`.
  * Each `--scope` narrows tsdown and `tsc -b --watch` to the named client packages (directory path, short folder name,
  * package name, or `changed` for packages with local git changes). When scoped to dynamic plugins only, the Vite shell
  * watcher is skipped unless `--with-shell` is passed; `--no-shell` skips Vite in any mode.
@@ -392,7 +393,8 @@ export function resolveScopedTargets(
     if (matches.length > 1) {
       throw new Error(`dev-web: --scope "${selector}" is ambiguous (${matches.join(', ')}); pass the workspace-relative path`)
     }
-    selected.add(matches[0]!)
+    const matched = matches[0]
+    if (matched !== undefined) selected.add(matched)
   }
 
   const scopedPlugins = allDirs.filter(dir => selected.has(dir) && pluginSet.has(dir))
@@ -586,7 +588,8 @@ export function watchClientPluginsOnDemand(
 
   const pumpQueue = (): void => {
     while (!disposed && activeChildren.size < maxConcurrency && queued.length > 0) {
-      const nextDir = queued.shift()!
+      const nextDir = queued.shift()
+      if (nextDir === undefined) break
       queuedSet.delete(nextDir)
       startBuild(nextDir)
     }
@@ -831,7 +834,7 @@ function spawnStage(
     name,
     exited: child.then(result => result.exitCode ?? null),
     kill(signal) {
-      terminateProcessTree(child.pid, signal, s => { child.kill(s) })
+      terminateProcessTree(child.pid, signal, (s) => { child.kill(s) })
     },
   })
 }

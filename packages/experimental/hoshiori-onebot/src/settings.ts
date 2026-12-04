@@ -4,12 +4,36 @@ import { isAbsolute } from 'node:path'
 import { credentialKey, type CredentialProvider, type CredentialRecord } from '@deepseek-ai/dsh-credentials'
 import { accountId, Config, validToken, type OneBotConfig } from './config.ts'
 
+export interface ChannelRhythmConfig {
+  bubbleSplitEnabled: boolean
+  bubbleMaxCount: number
+  bubbleDelayMs: number
+  privateBatchWindowMs: number
+  privateBatchMaxMs: number
+  privateToolsEnabled?: boolean
+  visionEnabled: boolean
+  groupReplyMode: 'mention_only' | 'quiet' | 'active'
+  groupWakeNames: string[]
+  groupReplyCooldownSec: number
+  groupDailyReplyLimit: number
+  groupQuoteReplyEnabled?: boolean
+  botGuardEnabled?: boolean
+  botAccountIds?: string[]
+  groupJudgeProvider?: string
+  groupJudgeModel?: string
+}
+
 export interface ChannelConfig {
   connection: { enabled: boolean; host: '127.0.0.1' | '::1'; port: number; websocketPath: string; selfId: string | null }
   accessControl: {
-    allowUserIds: string[]; privateMessageEnabled: boolean; groupMessageEnabled: boolean; groupTemporaryMessageEnabled: boolean
+    allowUserIds: string[]
+    allowGroupIds?: string[]
+    privateMessageEnabled: boolean
+    groupMessageEnabled: boolean
+    groupTemporaryMessageEnabled: boolean
   }
   agentBinding: { profile: string; preset: string | null; provider: string | null; model: string | null; workingDirectory: string | null }
+  rhythm?: ChannelRhythmConfig
 }
 
 export class SettingsError extends Error {
@@ -44,10 +68,59 @@ const users = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 512
 const nullableText = (v: unknown): v is string | null => v === null || text(v)
 const nullableId = (v: unknown): v is string | null => v === null || qqId(v)
 
+const intRange = (min: number, max: number) => (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max
+const groupMode = (v: unknown): v is ChannelRhythmConfig['groupReplyMode'] =>
+  v === 'mention_only' || v === 'quiet' || v === 'active'
+const wakeNames = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length <= 32 && v.every(item => typeof item === 'string' && item.trim().length > 0 && item.length <= 64)
+
+function parseRhythm(value: unknown): ChannelRhythmConfig {
+  const r = fields(value, [
+    'bubbleSplitEnabled', 'bubbleMaxCount', 'bubbleDelayMs',
+    'privateBatchWindowMs', 'privateBatchMaxMs', 'privateToolsEnabled', 'visionEnabled',
+    'groupReplyMode', 'groupWakeNames', 'groupReplyCooldownSec', 'groupDailyReplyLimit',
+    'groupQuoteReplyEnabled', 'botGuardEnabled', 'botAccountIds', 'groupJudgeProvider', 'groupJudgeModel',
+  ], 'rhythm')
+  const optStr = (v: unknown): v is string => typeof v === 'string' && v.length <= 128
+  return {
+    bubbleSplitEnabled: required(r.bubbleSplitEnabled, 'rhythm.bubbleSplitEnabled', bool),
+    bubbleMaxCount: required(r.bubbleMaxCount, 'rhythm.bubbleMaxCount', intRange(1, 3)),
+    bubbleDelayMs: required(r.bubbleDelayMs, 'rhythm.bubbleDelayMs', intRange(0, 5_000)),
+    privateBatchWindowMs: required(r.privateBatchWindowMs, 'rhythm.privateBatchWindowMs', intRange(0, 10_000)),
+    privateBatchMaxMs: required(r.privateBatchMaxMs, 'rhythm.privateBatchMaxMs', intRange(0, 30_000)),
+    ...(r.privateToolsEnabled === undefined ? {} : {
+      privateToolsEnabled: required(r.privateToolsEnabled, 'rhythm.privateToolsEnabled', bool),
+    }),
+    visionEnabled: required(r.visionEnabled, 'rhythm.visionEnabled', bool),
+    groupReplyMode: required(r.groupReplyMode, 'rhythm.groupReplyMode', groupMode),
+    groupWakeNames: [...new Set(required(r.groupWakeNames, 'rhythm.groupWakeNames', wakeNames).map(s => s.trim()))],
+    groupReplyCooldownSec: required(r.groupReplyCooldownSec, 'rhythm.groupReplyCooldownSec', intRange(0, 3_600)),
+    groupDailyReplyLimit: required(r.groupDailyReplyLimit, 'rhythm.groupDailyReplyLimit', intRange(0, 500)),
+    ...(r.groupQuoteReplyEnabled === undefined ? {} : {
+      groupQuoteReplyEnabled: required(r.groupQuoteReplyEnabled, 'rhythm.groupQuoteReplyEnabled', bool),
+    }),
+    ...(r.botGuardEnabled === undefined ? {} : {
+      botGuardEnabled: required(r.botGuardEnabled, 'rhythm.botGuardEnabled', bool),
+    }),
+    ...(r.botAccountIds === undefined ? {} : {
+      botAccountIds: [...required(r.botAccountIds, 'rhythm.botAccountIds', users)].sort(),
+    }),
+    ...(r.groupJudgeProvider === undefined ? {} : {
+      groupJudgeProvider: required(r.groupJudgeProvider, 'rhythm.groupJudgeProvider', optStr).trim(),
+    }),
+    ...(r.groupJudgeModel === undefined ? {} : {
+      groupJudgeModel: required(r.groupJudgeModel, 'rhythm.groupJudgeModel', optStr).trim(),
+    }),
+  }
+}
+
 export function parseConfig(value: unknown): ChannelConfig {
-  const root = fields(value, ['connection', 'accessControl', 'agentBinding'], 'config')
+  const root = fields(value, ['connection', 'accessControl', 'agentBinding', 'rhythm'], 'config')
   const c = fields(root.connection, ['enabled', 'host', 'port', 'websocketPath', 'selfId'], 'connection')
-  const a = fields(root.accessControl, ['allowUserIds', 'privateMessageEnabled', 'groupMessageEnabled', 'groupTemporaryMessageEnabled'], 'accessControl')
+  const a = fields(root.accessControl, [
+    'allowUserIds', 'allowGroupIds', 'privateMessageEnabled', 'groupMessageEnabled', 'groupTemporaryMessageEnabled',
+  ], 'accessControl')
   const b = fields(root.agentBinding, ['profile', 'preset', 'provider', 'model', 'workingDirectory'], 'agentBinding')
   return {
     connection: {
@@ -57,6 +130,9 @@ export function parseConfig(value: unknown): ChannelConfig {
     },
     accessControl: {
       allowUserIds: [...required(a.allowUserIds, 'accessControl.allowUserIds', users)].sort(),
+      ...(a.allowGroupIds === undefined ? {} : {
+        allowGroupIds: [...required(a.allowGroupIds, 'accessControl.allowGroupIds', users)].sort(),
+      }),
       privateMessageEnabled: required(a.privateMessageEnabled, 'accessControl.privateMessageEnabled', bool),
       groupMessageEnabled: required(a.groupMessageEnabled, 'accessControl.groupMessageEnabled', bool),
       groupTemporaryMessageEnabled: required(a.groupTemporaryMessageEnabled, 'accessControl.groupTemporaryMessageEnabled', bool),
@@ -66,6 +142,7 @@ export function parseConfig(value: unknown): ChannelConfig {
       provider: required(b.provider, 'agentBinding.provider', nullableText), model: required(b.model, 'agentBinding.model', nullableText),
       workingDirectory: required(b.workingDirectory, 'agentBinding.workingDirectory', nullableText),
     },
+    ...(root.rhythm === undefined ? {} : { rhythm: parseRhythm(root.rhythm) }),
   }
 }
 
@@ -107,8 +184,12 @@ export class ChannelSettings {
     this.fallback = { revision: 0, verifier: null, config: {
       connection: { enabled: bootstrap.enabled ?? Boolean(bootstrap.selfId && this.legacyVerifier), host: bootstrap.host,
         port: bootstrap.port, websocketPath: bootstrap.path, selfId: bootstrap.selfId || null },
-      accessControl: { allowUserIds: [...new Set(bootstrap.sources.friend.allowUserIds)].sort(), privateMessageEnabled: bootstrap.sources.friend.enabled,
-        groupMessageEnabled: bootstrap.sources.group.enabled, groupTemporaryMessageEnabled: bootstrap.sources.groupTemporary.enabled },
+      accessControl: {
+        allowUserIds: [...new Set(bootstrap.sources.friend.allowUserIds)].sort(),
+        privateMessageEnabled: bootstrap.sources.friend.enabled,
+        groupMessageEnabled: bootstrap.sources.group.enabled,
+        groupTemporaryMessageEnabled: bootstrap.sources.groupTemporary.enabled,
+      },
       agentBinding: { profile, preset: bootstrap.agentPreset || null, provider: bootstrap.provider || null,
         model: bootstrap.model || null, workingDirectory: bootstrap.cwd || null },
     } }
@@ -123,21 +204,33 @@ export class ChannelSettings {
       authentication: { mode: 'bearer', selfIdHeader: 'X-Self-ID', clientRole: 'Universal',
         token: { configured: this.verifier(snapshot) !== null,
           source: snapshot.verifier !== null ? 'managed' : this.legacyVerifier !== null ? 'legacy' : 'unset' } },
-      supportedSources: { privateMessage: true, groupMessage: false, groupTemporaryMessage: false },
+      supportedSources: { privateMessage: true, groupMessage: true, groupTemporaryMessage: false },
     }
   }
 
   runtimeConfig(snapshot: Snapshot): OneBotConfig {
-    const { connection, accessControl, agentBinding } = snapshot.config
+    const { connection, accessControl, agentBinding, rhythm } = snapshot.config
+    const baseRhythm = this.bootstrap.rhythm
+    const effectiveRhythm = rhythm ?? {
+      ...baseRhythm,
+      privateBatchWindowMs: baseRhythm.privateBatchWindowMs > 0 ? baseRhythm.privateBatchWindowMs : 1_200,
+    }
     return Config({ ...this.bootstrap, enabled: connection.enabled, host: connection.host, port: connection.port,
       path: connection.websocketPath, selfId: connection.selfId ?? '', accessToken: '', agentPreset: agentBinding.preset ?? '',
       provider: agentBinding.provider ?? '', model: agentBinding.model ?? '', cwd: agentBinding.workingDirectory ?? '',
       sources: {
         friend: { ...this.bootstrap.sources.friend, enabled: accessControl.privateMessageEnabled, allowUserIds: accessControl.allowUserIds,
           imSourceId: this.bootstrap.sources.friend.imSourceId || 'hoshiori-onebot-friends' },
-        group: { ...this.bootstrap.sources.group, enabled: accessControl.groupMessageEnabled },
+        group: {
+          ...this.bootstrap.sources.group,
+          enabled: accessControl.groupMessageEnabled,
+          allowUserIds: accessControl.allowUserIds,
+          allowGroupIds: accessControl.allowGroupIds ?? this.bootstrap.sources.group.allowGroupIds,
+          imSourceId: this.bootstrap.sources.group.imSourceId || 'hoshiori-onebot-groups',
+        },
         groupTemporary: { ...this.bootstrap.sources.groupTemporary, enabled: accessControl.groupTemporaryMessageEnabled },
       },
+      rhythm: effectiveRhythm,
     })
   }
 
@@ -147,13 +240,17 @@ export class ChannelSettings {
   }
 
   async update(expected: number, edit: (current: Snapshot) => Promise<Snapshot>): Promise<Snapshot> {
-    const record = await this.store.modifyRecord(this.key, async stored => {
+    const record = await this.store.modifyRecord(this.key, async (stored) => {
       const current = parseRecord(stored, this.fallback)
       if (expected !== current.revision) {
         throw new SettingsError('REVISION_CONFLICT', 'Reload the current configuration before retrying.', 'expectedRevision', 409)
       }
       const next = await edit(current)
-      if (stored !== undefined && JSON.stringify(next.config) === JSON.stringify(current.config) && next.verifier === current.verifier) return undefined
+      if (
+        stored !== undefined
+        && JSON.stringify(next.config) === JSON.stringify(current.config)
+        && next.verifier === current.verifier
+      ) return undefined
       return { kind: 'grant', payload: { format: 1, revision: current.revision + 1, config: next.config, verifier: next.verifier } }
     })
     return parseRecord(record, this.fallback)

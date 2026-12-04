@@ -1,7 +1,10 @@
 /** The private Windows launcher starts this DSH profile over inherited pipes. */
+import { mkdir } from 'node:fs/promises'
 import { request } from 'node:http'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot'
+import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 import { fileURLToPath } from 'node:url'
@@ -60,6 +63,16 @@ try {
   shutdown = application.shutdown
   if (stopping) await stop()
   await application.ctx.plugin(DesktopAuthentication, { readSecret: () => start.secret }).await()
+  const registry = application.ctx.get('workspaceRegistry')
+  if (registry !== undefined && registry.list().length === 0) {
+    try {
+      const defaultWorkspace = join(resolveDshHome(), 'workspace')
+      await mkdir(defaultWorkspace, { recursive: true })
+      await registry.create(defaultWorkspace, 'default-workspace')
+    } catch (workspaceError) {
+      console.warn('Default workspace initialization skipped:', workspaceError instanceof Error ? workspaceError.message : String(workspaceError))
+    }
+  }
   const origin = new URL(application.ctx.webServer.getOrigin())
   if (origin.protocol !== 'http:' || origin.hostname !== start.host || !origin.port) {
     throw new Error('Unexpected Core listener')

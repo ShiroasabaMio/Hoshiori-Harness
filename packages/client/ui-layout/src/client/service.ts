@@ -31,9 +31,10 @@ export interface ILayout {
   /**
    * Select a global central panel without changing the current Session.
    * @param panelId - registered main key, or null to show the Conversation.
+   * @param options - startup selection preserves in-flight Session restoration and yields to explicit navigation.
    * @throws if the selected main key is not registered; preserves the current selection.
    */
-  selectPanel(panelId: MainPanelId | null): void
+  selectPanel(panelId: MainPanelId | null, options?: { startup: true }): void
   /**
    * Start an asynchronous navigation, superseding any earlier pending navigation.
    * @returns a signal aborted by the next navigation or layout disposal; check it before committing UI state.
@@ -56,6 +57,7 @@ export interface ILayout {
 /** Cross-plugin panel-action face (ctx.layout). */
 export class LayoutController implements ILayout {
   private navigation = new AbortController()
+  private explicitPanelSelection = false
 
   /**
    * @param panels - actions of the instance shared with the root entry.
@@ -69,11 +71,15 @@ export class LayoutController implements ILayout {
   ) {}
 
   /** Select a global panel or return to the Conversation. */
-  selectPanel(panelId: MainPanelId | null): void {
+  selectPanel(panelId: MainPanelId | null, options?: { startup: true }): void {
+    if (options?.startup === true && this.explicitPanelSelection) return
     if (panelId !== null && !this.hasMainPanel(panelId)) {
       throw new Error(`layout.selectPanel: main panel "${panelId}" is not registered`)
     }
-    this.navigation.abort()
+    if (options === undefined) {
+      this.explicitPanelSelection = true
+      this.navigation.abort()
+    }
     this.panels.selectPanel(panelId)
   }
 

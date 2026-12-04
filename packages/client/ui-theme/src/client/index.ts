@@ -117,6 +117,8 @@ export interface ThemeDefinition {
 export interface ThemeSnapshot {
   /** The persisted preference (may be `system`). */
   preference: ThemePreference
+  /** Window-local scheme forced by the desktop workspace, if active. */
+  presentationScheme?: 'dark' | undefined
   /** Integer px font sizes by role, each within its `FONT_SIZE_SPECS` range (`text` is the conversation content size). */
   fontSizes: FontSizes
   /** Normalized user font lists by role; `''` selects the role's built-in stack. */
@@ -162,9 +164,10 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+const BUILTIN_DARK: ThemeDefinition = Object.freeze({ id: 'dark', colorScheme: 'dark', tokens: Object.freeze({}) })
 const BUILTIN_THEMES: readonly ThemeDefinition[] = Object.freeze([
   Object.freeze({ id: 'light', colorScheme: 'light' as const, tokens: Object.freeze({}) }),
-  Object.freeze({ id: 'dark', colorScheme: 'dark' as const, tokens: Object.freeze({}) }),
+  BUILTIN_DARK,
 ])
 
 const BUILTIN_INSPECT_TOKENS: readonly ThemeTokenInspection[] = Object.freeze([
@@ -200,6 +203,7 @@ export class ThemeRuntime {
   private readonly host: ConfigForm<ThemeSettings>
   private themes: ThemeDefinition[] = [...BUILTIN_THEMES]
   private preference: ThemePreference
+  private presentationScheme: 'dark' | undefined
   private fontSizes: FontSizes = bootstrapFontSizes()
   private fontFamilies: FontFamilies = bootstrapFontFamilies()
   private revision = 0
@@ -279,6 +283,16 @@ export class ThemeRuntime {
     if (this.preference === id) return
     this.preference = id as ThemePreference
     if (isThemePreference(id)) this.write(() => this.host.set(THEME_PREFERENCE_FIELD, id))
+    this.publish()
+  }
+
+  /**
+   * Present a dark workspace in this window while retaining the user's theme and font settings.
+   * @param scheme - dark for the working workspace, or undefined to restore the preferred theme.
+   */
+  setPresentationScheme(scheme: 'dark' | undefined): void {
+    if (this.presentationScheme === scheme) return
+    this.presentationScheme = scheme
     this.publish()
   }
 
@@ -419,11 +433,15 @@ export class ThemeRuntime {
       : this.preference
     // Both built-ins always exist; a registered preference id resolves or has
     // been reset by its disposer, so the lookup cannot miss.
-    const active = this.themes.find(t => t.id === resolvedId)
+    const preferred = this.themes.find(t => t.id === resolvedId)
     /* v8 ignore next 2 -- needs a registry without light/dark, which register()/dispose() cannot produce */
-    if (active === undefined) throw new Error(`theme registry lost "${resolvedId}"`)
+    if (preferred === undefined) throw new Error(`theme registry lost "${resolvedId}"`)
+    const active = this.presentationScheme === 'dark' && preferred.colorScheme !== 'dark'
+      ? BUILTIN_DARK
+      : preferred
     return Object.freeze({
       preference: this.preference,
+      ...(this.presentationScheme === undefined ? {} : { presentationScheme: this.presentationScheme }),
       fontSizes: this.fontSizes,
       fontFamilies: this.fontFamilies,
       active: this.composeActive(active),

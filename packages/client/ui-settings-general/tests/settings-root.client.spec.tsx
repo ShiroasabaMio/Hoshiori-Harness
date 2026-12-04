@@ -64,6 +64,7 @@ function mount({
   connectionState = 'connected',
   desktopUpdate = { failed: false, opening: false },
   onboardingActive = true,
+  hoshioriDesktop = false,
   mainView = true,
   rows = [
     { id: 'general', order: 0, label: 'General' },
@@ -81,6 +82,7 @@ function mount({
   connectionState?: ConnectionSnapshot
   desktopUpdate?: DesktopUpdateView
   onboardingActive?: boolean
+  hoshioriDesktop?: boolean
   mainView?: boolean
   rows?: Row[]
   steps?: Step[]
@@ -118,6 +120,7 @@ function mount({
   const unusedHook = (() => { throw new Error('unused by SettingsRoot') }) as never
   const shell = createSettingsShellStore().create()
   const props: SettingsRootComponentProps = {
+    hoshioriDesktop,
     useStore: bindSnapshotSelector(shell), actions: shell.actions,
     useShortcuts: select => select(shortcuts),
     useSessions: select => select(sessions),
@@ -526,6 +529,15 @@ it('explicitly reopens one onboarding editor during an existing session', () => 
   act(() => { (call?.[1] as { complete: () => void }).complete() })
   renderSlot.mockClear()
   expect(screen.queryByTestId('onboarding')).toBeNull()
+})
+
+it('keeps a blank desktop workspace usable and opens model setup on request', () => {
+  const { renderSlot } = mount({ hoshioriDesktop: true })
+  expect(renderSlot.mock.calls.some(call => call[0] === 'settings.onboarding')).toBe(false)
+  const launcher = renderSlot.mock.calls.find(call => call[0] === 'settings.launcher')
+  act(() => { (launcher?.[1] as { openOnboarding: (id: string) => void }).openOnboarding('credential') })
+  const onboarding = renderSlot.mock.calls.filter(call => call[0] === 'settings.onboarding').at(-1)
+  expect(onboarding?.[1]).toMatchObject({ stepId: 'credential', explicit: true })
 })
 
 it('opens Account from the contributed sidebar launcher', () => {

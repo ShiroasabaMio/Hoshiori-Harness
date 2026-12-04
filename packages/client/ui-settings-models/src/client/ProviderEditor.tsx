@@ -170,6 +170,15 @@ export function pathOps(
   return ops
 }
 
+const GOOGLE_SAFETY_OPTIONS = [
+  { value: '', zh: '默认（由 Google 决定）', en: 'Default (Google managed)' },
+  { value: 'OFF', zh: '关闭（OFF）', en: 'Off (OFF)' },
+  { value: 'BLOCK_NONE', zh: '不拦截（BLOCK_NONE）', en: 'Block none (BLOCK_NONE)' },
+  { value: 'BLOCK_ONLY_HIGH', zh: '仅拦截高风险（BLOCK_ONLY_HIGH）', en: 'Block only high (BLOCK_ONLY_HIGH)' },
+  { value: 'BLOCK_MEDIUM_AND_ABOVE', zh: '拦截中高风险（BLOCK_MEDIUM_AND_ABOVE）', en: 'Block medium & above' },
+  { value: 'BLOCK_LOW_AND_ABOVE', zh: '拦截低及以上风险（BLOCK_LOW_AND_ABOVE）', en: 'Block low & above' },
+] as const
+
 /** The editor layout the serving adapter's namespace selects. */
 function layoutOf(ns: string): EditorLayout {
   if (ns === 'llm-deepseek') return 'deepseek'
@@ -629,6 +638,30 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                             announced as a choice with no identity. */}
                         {probeApi === undefined ? <option value="">{t('customApiUnset')}</option> : null}
                         {protocols.map(choice => <option key={choice} value={choice}>{protocolLabel(t, choice)}</option>)}
+                      </select>
+                    </div>
+                  )
+                  : null}
+                {layout === 'pi-ai' && (props.provider === 'google' || probeApi === 'google-generative-ai')
+                  ? (
+                    <div className={styles['field']}>
+                      <span className={styles['fieldLabel']}>
+                        {t('baseUrl') === 'API 地址' ? 'Google 安全过滤等级' : 'Google safety threshold'}
+                      </span>
+                      <select
+                        className={`${styles['input']} ${styles['selectInput']}`}
+                        value={stringAt(draft, 'googleSafetyThreshold') ?? ''}
+                        aria-label={t('baseUrl') === 'API 地址' ? 'Google 安全过滤等级' : 'Google safety threshold'}
+                        disabled={disabled}
+                        onChange={(event) => {
+                          setField('googleSafetyThreshold', event.target.value === '' ? undefined : event.target.value)
+                        }}
+                      >
+                        {GOOGLE_SAFETY_OPTIONS.map(option => (
+                          <option key={option.value} value={option.value}>
+                            {t('baseUrl') === 'API 地址' ? option.zh : option.en}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   )

@@ -102,6 +102,18 @@ export type {
   PiAiThinkingFormat,
 } from './catalog.ts'
 
+/** Supported Google Gemini safety filter threshold presets for all five harm categories. */
+export const GOOGLE_SAFETY_THRESHOLDS = [
+  'OFF',
+  'BLOCK_NONE',
+  'BLOCK_ONLY_HIGH',
+  'BLOCK_MEDIUM_AND_ABOVE',
+  'BLOCK_LOW_AND_ABOVE',
+] as const
+
+/** Unified safety filter threshold applied to Google Generative AI requests. */
+export type GoogleSafetyThreshold = (typeof GOOGLE_SAFETY_THRESHOLDS)[number]
+
 /** Configuration for one pi-ai provider route; the `providers` dict key IS the route. */
 export interface PiAiProviderProfile {
   /** Credential reference (environment-variable name) resolved per request through `ctx.credentials`. */
@@ -116,6 +128,8 @@ export interface PiAiProviderProfile {
   api?: string
   /** Endpoint for this route's models; defaults to the installed catalog's endpoint. */
   baseURL?: string
+  /** Optional unified safety filter threshold for Google Generative AI routes. */
+  googleSafetyThreshold?: GoogleSafetyThreshold
   /**
    * This route's model catalog. Omission serves the installed catalog for the
    * route unchanged; an explicit list replaces it, each entry defaulting its
@@ -396,6 +410,7 @@ const profile = z.object({
   requestImagePixelBudget: z.number().step(1).min(1).default(DEFAULT_REQUEST_IMAGE_PIXEL_BUDGET),
   requestImageMaxDimension: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
   requestImageMaxBytes: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
+  googleSafetyThreshold: z.union(GOOGLE_SAFETY_THRESHOLDS),
   retryPolicy: RetryPolicySchema,
 })
 

@@ -1,15 +1,43 @@
 # Hoshiori Windows 桌面交接
 
-更新于 2026-12-03。开发目录为 Windows 上的 `E:\Projects\Hoshiori`，远端为 `origin`（`https://github.com/ShiroasabaMio/Hoshiori-Harness.git`），分支为 `hoshiori-dev`，已打标签 `v0.2.0`（前序标签 `v0.1.1`、`v0.1.2`）。接手时先看 `git status --short`（注：工作树中部分 `.ts`/`.tsx` 若仅显示 CRLF/LF 换行符差异，提交时请按任务文件精准 `git add`）。项目总约定见 [AGENTS.md](AGENTS.md)。
+更新于 2026-12-03。开发目录为 `E:\Projects\Hoshiori`，分支为 `hoshiori-dev`，当前基线是 `45189dc438`（`v0.2.0`）。最新布局在未提交工作树中，与已有的 Core、OneBot、通信和开发脚本改动共存。接手时先看 `git status --short`，按任务范围保留和暂存改动。项目总约定见 [AGENTS.md](AGENTS.md)。
 
-## 当前交付（v0.2.0）
+## 当前实操版本
+
+| 入口 | 对应内容 |
+| --- | --- |
+| 已打开的 Hoshiori 开发窗口 | 从当前工作树构建的全宽布局。交接时已确认主窗口和 Core 启动，窗口留给用户实操。 |
+| `Hoshiori_0.2.1-visual.3_x64-setup.exe` | 上一轮双模式预览，包含会话恢复修复。全宽布局需要新的打包。 |
+| `Hoshiori_0.2.0_x64-setup.exe` | 已标记的桌面发布基线，原安装包校验值已确认一致。 |
+
+两个安装包都位于 `apps/hoshiori-desktop/src-tauri/target/release/bundle/nsis/`。本机 `visual.3` 为未签名预览，体积 94.20 MiB，SHA-256 为 `590BB0BC1F3A8EFFFAB2DA1493F7BD7C4B1726B060E39859F4EE0564962FBA85`。
+
+## 最新布局与验收
+
+用户把**布局构成**确定为当前视觉验收重点。此前常驻侧栏、全局顶栏和分区标签同时占据首屏，两种模式呈现出办公工作台的骨架。当前星瑶空间使用完整窗口宽度，详情页显示分区导航，离开星瑶空间时恢复之前的侧栏宽度。窗口顶行保留回到大厅和切换模式的入口。
+
+- **陪伴大厅**用小幅平面半身、星瑶名字和冷白蓝紫斜切色块构成主体。对话入口与次级入口错开排布。已有会话时显示真实会话标题和继续入口。
+- **工作台**以真实的下一项计划任务为主，显示标题和运行时间。会话、通信和认知模块靠右，Core 读数落在底部。任务目录沿用原有权限与数据。
+- **验证结果**。三项受影响的前端包完成类型检查和构建，198 项针对性测试通过。使用隔离 Core 和后台 Edge 验证了常规窗、640 px 窄窗、深色陪伴模式、侧栏恢复、草稿保留、任务写入及入口导航。当前开发窗口供用户继续做原生实操。
+- **本机截图**。[陪伴大厅](.artifacts/hoshiori-layout-living.png) · [工作台](.artifacts/hoshiori-layout-operations.png) · [640 px 窄窗](.artifacts/hoshiori-layout-living-narrow.png) · [去立绘灰度构图](.artifacts/hoshiori-layout-living-composition.png)。这些文件位于本机 `.artifacts/`，随仓库交接时需另行携带。
+
+| 代码入口 | 职责 |
+| --- | --- |
+| [AppFrame](packages/client/ui-layout/src/client/AppFrame.tsx) | 星瑶空间的侧栏和右栏宽度，切回其他面板时恢复用户的侧栏设置。 |
+| [首屏组件](packages/client/ui-settings-general/src/client/xingyao/SpaceHome.tsx)与[布局样式](packages/client/ui-settings-general/src/client/xingyao/XingyaoSpace.module.css) | 两种模式的构图、操作顺序和窄窗布局。 |
+| [顶部导航](packages/client/ui-settings-general/src/client/xingyao/DesktopWorkspaceBar.tsx)与[星瑶空间](packages/client/ui-settings-general/src/client/xingyao/XingyaoSpacePage.tsx) | 跨页模式、详情导航和真实数据入口。 |
+| [任务主区](packages/client/ui-schedule/src/client/OperationsSchedule.tsx)与[会话导航](packages/client/ui-workspace/src/client/navigation.ts) | 下一项计划任务，以及切页期间继续完成的冷启动会话恢复。 |
+
+完整的配色、构图约束及参考作品见 [Windows 视觉系统](apps/hoshiori-desktop/VISUAL_SYSTEM.md)。
+
+## 发布基线（v0.2.0）
 
 Hoshiori 面向用户的唯一入口是 Windows 桌面客户端。按产品决策排除 Electron，采用 **Tauri 2 + WebView2 + 独立单文件 Node SEA Core**。Tauri 负责窗口、托盘、更新检查和进程监督，WebView2 复用现有界面；独立单文件 `hoshiori-core.exe`（由 `@yao-pkg/pkg --sea --compress Zstd` 打包）保留全部 DSH/Cordis 插件与数据，并为后续原生客户端留出独立进程接口。客户端沿用内部 `web` profile 与 `DSH_HOME`（默认 `~/.hoshiori`），升级或覆盖安装时保留原有会话和 OneBot 绑定。入口变更见 [升级指南](docs/upgrade-guide/v0.2.3-alpha.3/hoshiori-desktop-entry/guide.zh.md)。
 
 - **Windows x64 安装包**：`apps/hoshiori-desktop/src-tauri/target/release/bundle/nsis/Hoshiori_0.2.0_x64-setup.exe`
 - **体积**：**94.11 MiB**（98,680,298 字节，较 `v0.1.1` 的 417.43 MiB 瘦身 **77.5%**），未签名，内置 Node 24.22.3 SEA
 - **SHA-256**：`F6F8F7505CDF5C29367E6F2D007DB6FA3174924F4F457A39EB2A9D5C2242D66C`
-- **随包文件数**：安装落盘仅 **3 个文件**（`hoshiori.exe` + `runtime/hoshiori-core.exe` + `runtime/hoshiori-core-rg.exe`），彻底消除 2 万+ `node_modules` 碎文件写入与 Defender 逐个扫描瓶颈
+- **应用负载**：`hoshiori.exe`、`runtime/hoshiori-core.exe`、`runtime/hoshiori-core-rg.exe`。Core 将运行期依赖封装进单个可执行文件。
 - **安装体验**：简体中文 NSIS 向导、`currentUser` 免提权覆盖升级、`zlib` 压缩、`downloadBootstrapper` WebView2 策略
 - **旧版清理**：`0.1.0` / `0.1.1` / `0.1.2` 安装包及 `.artifacts/` 旧 `hoshiori-release-*` 目录均已清理
 
@@ -87,14 +115,8 @@ pnpm run build:check --serial
   - `build:artifacts --serial` 8 项通过，`build:check --serial` Host/Client 通过。
   - 隔离 `DSH_HOME` 安装启动、关窗保活 Core、单实例唤醒、宿主强杀由 Job Object 回收 Core、WebView2 `/api/remote.mux` 101 升级均已通过。
 
-## 下一步与遗留项
+## 接手顺序与待验收
 
-1. **v0.2.0 实机交互验收（优先）**：
-   - 安装或覆盖升级 `Hoshiori_0.2.0_x64-setup.exe`，确认简体中文向导、秒级安装体验及 `~/.hoshiori` 数据保留。
-   - 托盘验收：关窗后从托盘恢复（确认同 Core PID）、点击「发送测试通知」、点击「检查更新」、点击「重启 Hoshiori Core」（确认切回启动页并拉起新 Core PID 且原 `core.log` 轮转为 `core.prev.log`）、点击「退出 Hoshiori」（确认宿主与 Core 均退出）。
-   - 故障恢复验收：单独结束 Core 进程，确认故障页出现、托盘可打开日志目录且点击「重启 Hoshiori Core」可直接恢复。
-2. **GitHub Release 发布（可选）**：如需让托盘「检查更新」命中真实版本，在 `ShiroasabaMio/Hoshiori-Harness` 上为标签 `v0.1.2` 创建 GitHub Release 并上传 `Hoshiori_0.1.2_x64-setup.exe`。
-3. **联调与代码清理**：
-   - 真实模型与 QQ / OneBot 联调。
-   - 清理仓库历史未提交改动遗留的 15~18 条 `oxlint` 风格告警（位于 `packages/experimental/hoshiori-onebot/`、`packages/client/ui-settings-general/`、`packages/experimental/xingyao-memory/`、`scripts/dev-web.ts`），以及处理 Windows 下的 CRLF/LF 行尾一致性。
-   - 代码签名、完整 `tauri-plugin-updater` 静默自动更新、Android 客户端保持后续规划状态。
+1. **先收集当前开发窗口的实操反馈。** 从大厅进入会话，切工作模式，查看下一项任务，再返回大厅。重点看全宽构图、第一眼的焦点、窄窗操作和入口是否容易找到。用户在实操期间保留窗口，自动验证使用隔离数据在后台执行。
+2. **按实操结果收敛布局后打包。** 从当前工作树构建一个新编号预览包，校验解包的 Core 与界面。覆盖安装、托盘恢复/通知/重启/退出、故障恢复和现有用户数据保留分别记录实际结果。历史安装包用于对照。
+3. **真实联调与发行。** 模型调用、QQ／OneBot、代码签名与正式发布仍待实测或完成。Android 保留接口规划，本阶段交接面向 Windows。

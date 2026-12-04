@@ -52,7 +52,7 @@ async function boot(root: string, withConnection = false) {
   await ctx.plugin(StorageDomain, { backend: 'json' })
   const mounted = await ctx.plugin(XingyaoService)
   const connection = withConnection
-    ? await ctx.plugin(owner => {
+    ? await ctx.plugin((owner) => {
       new ConnectionAuthentication(owner)
       new HostConnectionService(owner, [])
     })
@@ -238,4 +238,133 @@ it('evicts oldest attribution at capacity and releases session-specific state on
   manager.start(sessionId, 3)
   manager.claim(sessionId, 3, newest)
   expect(snapshot()?.attribution.kind).toBe('unknown')
+})
+
+it('resolves per-session persona and model overrides with scope inheritance', async () => {
+  const { ctx, service } = await boot(await tempRoot())
+  await service.applySessionRouteAction({
+    action: 'save',
+    rule: {
+      scope: 'qq_group_default',
+      targetId: '*',
+      label: '所有群聊默认',
+      enabled: true,
+      personaId: null,
+      provider: 'commandcode',
+      model: 'deepseek/deepseek-v4.1-flash',
+    },
+  })
+  await service.applySessionRouteAction({
+    action: 'save',
+    rule: {
+      scope: 'qq_group',
+      targetId: '711587150',
+      label: '工程讨论群',
+      enabled: true,
+      personaId: 'xingyao-engineer',
+      provider: null,
+      model: null,
+    },
+  })
+
+  const groupSession = ctx.sessions.create(brandString<SessionId>('qq-group-session'))
+  const desktopSession = ctx.sessions.create(brandString<SessionId>('desktop-session'))
+  const msg = createUserMessage({ content: [], source: { kind: 'user' } })
+  service.recordMessageAttribution(groupSession.id, msg.id, {
+    kind: 'external',
+    identity: { channel: 'onebot11', accountId: '1950410466', externalUserId: 'group:711587150' },
+  })
+
+  expect(service.resolveSessionOverride(groupSession.id)).toEqual({
+    personaId: 'xingyao-engineer',
+    provider: 'commandcode',
+    model: 'deepseek/deepseek-v4.1-flash',
+  })
+  expect(service.resolveSessionOverride(desktopSession.id)).toEqual({})
+
+  const selected: Array<{ provider: string; model: string }> = []
+  ctx.emit('agent/inbox/claimed', {
+    agent: {
+      session: groupSession,
+      model: { select: (sel: { provider: string; model: string }) => { selected.push(sel) } },
+    } as never,
+    message: msg,
+    turn: 1,
+  })
+  expect(selected).toEqual([{ provider: 'commandcode', model: 'deepseek/deepseek-v4.1-flash' }])
+
+  const groupPrompt = await ctx.systemPrompt.assemble({ session: groupSession })
+  expect(groupPrompt.sections.find(item => item.name === 'xingyao:identity')?.text).toContain('严肃工程模式')
+  const desktopPrompt = await ctx.systemPrompt.assemble({ session: desktopSession })
+  expect(desktopPrompt.sections.find(item => item.name === 'xingyao:identity')?.text).not.toContain('严肃工程模式')
+
+  // B3: Clearing/deleting the rule restores the session's previous model selection
+  const allRoutes = service.getSessionRoutes().rules
+  for (const r of allRoutes) await service.applySessionRouteAction({ action: 'delete', id: r.id })
+  const restoreSelected: Array<{ provider: string; model: string }> = []
+  let activeModel = { provider: 'commandcode', model: 'deepseek/deepseek-v4.1-flash' }
+  const desktopRule = await service.applySessionRouteAction({
+    action: 'save',
+    rule: {
+      scope: 'desktop_default',
+      targetId: '*',
+      label: '桌面临时',
+      enabled: true,
+      personaId: null,
+      provider: 'commandcode',
+      model: 'deepseek/deepseek-v4.1-flash',
+    },
+  })
+  const desktopRuleId = desktopRule.rules[0]!.id
+  const deskMsg = createUserMessage({ content: [], source: { kind: 'user' } })
+  activeModel = { provider: 'googlegemini', model: 'gemini-4-hydrogen' }
+  const deskAgent = {
+    session: desktopSession,
+    model: {
+      current: () => activeModel,
+      select: (sel: { provider: string; model: string }) => {
+        activeModel = sel
+        restoreSelected.push(sel)
+      },
+    },
+  } as never
+  ctx.emit('agent/inbox/claimed', { agent: deskAgent, message: deskMsg, turn: 1 })
+  expect(activeModel).toEqual({ provider: 'commandcode', model: 'deepseek/deepseek-v4.1-flash' })
+  await service.applySessionRouteAction({ action: 'delete', id: desktopRuleId })
+  ctx.emit('agent/inbox/claimed', { agent: deskAgent, message: deskMsg, turn: 2 })
+  expect(activeModel).toEqual({ provider: 'googlegemini', model: 'gemini-4-hydrogen' })
+
+  // B3: pingApiTargets handles official finish error/aborted chunks as ok: false
+  ;(ctx as unknown as { get: (n: string) => unknown }).get = (n: string) => {
+    if (n !== 'llm') return undefined
+    return {
+      async *stream({ model }: { model: string }) {
+        if (model === 'fail-model') {
+          yield { type: 'finish', reason: { kind: 'error', failure: { message: 'bad key Bearer sk-secret123456789' } } }
+          return
+        }
+        yield { type: 'text-delta', text: 'OK' }
+        yield { type: 'usage', usage: { inputTokens: 3, outputTokens: 1 } }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      },
+    }
+  }
+  const ping = await service.pingApiTargets([
+    { provider: 'p1', model: 'fail-model' },
+    { provider: 'p1', model: 'ok-model' },
+  ])
+  expect(ping.results[0]?.ok).toBe(false)
+  expect(ping.results[0]?.error).not.toContain('sk-secret123456789')
+  expect(ping.results[1]?.ok).toBe(true)
+  expect(ping.results[1]?.ttftMs).not.toBeNull()
+
+  // E3: incremental runtime logs query via sinceId
+  ctx.logger.info('incremental-log-alpha')
+  const firstBatch = service.getRuntimeLogs({ limit: 50 })
+  const cursorId = firstBatch.entries[0]?.id ?? 0
+  expect(cursorId).toBeGreaterThan(0)
+  ctx.logger.warn('incremental-log-beta')
+  const deltaBatch = service.getRuntimeLogs({ sinceId: cursorId, limit: 50 })
+  expect(deltaBatch.entries.some(e => e.text.includes('incremental-log-beta'))).toBe(true)
+  expect(deltaBatch.entries.every(e => e.id > cursorId)).toBe(true)
 })

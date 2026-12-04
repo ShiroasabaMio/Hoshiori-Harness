@@ -2,7 +2,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import { h } from '@deepseek-ai/cordis-plugin-im-core'
 import { deliveryMessageId, type ImChatKey, type ImMessageEvent, type ImOutcome, type ImSessionRecord } from '@deepseek-ai/dsh-im'
 import type { Session, SessionEvent, SessionEventMap, SessionId } from '@deepseek-ai/dsh-session'
+import { sanitizeOutboundReply, splitIntoBubbles } from './chat-rhythm.ts'
 import type { OneBotConfig } from './config.ts'
+import { GROUP_READONLY_TOOL_ALLOWLIST, reviewGroupToolCall } from './group-gate.ts'
 import { routeFor } from './source-routes.ts'
 import { botId } from './adapter.ts'
 
@@ -53,14 +55,63 @@ export class OneBotRoute {
     ctx.on('agent/inbox/claimed', ({ agent, message, turn }) => {
       const pending = this.pending.get(agent.session.id)
       if (!pending) return
-      if (message.id === pending.messageId) pending.turn = turn
-      else if (pending.turn === undefined || turn === pending.turn) pending.otherClaims.add(turn)
-    })
+      if (message.id === pending.messageId) {
+        pending.turn = turn
+        // Sync QQ channel's configured model onto resumed/shared sessions before model.current() is read.
+        // Prepended so xingyao-core's per-session override listener can still override this afterwards.
+        const current = agent.model.current()
+        if (this.config.provider && this.config.model
+          && (current?.provider !== this.config.provider || current?.model !== this.config.model)) {
+          agent.model.select({ provider: this.config.provider, model: this.config.model })
+        }
+      } else if (pending.turn === undefined || turn === pending.turn) {
+        pending.otherClaims.add(turn)
+      }
+    }, { prepend: true })
     ctx.on('session/event', (session, event) => { this.observe(session, event) })
-    ctx.on('session/disposed', session => { this.pending.get(session.id)?.resolve() })
+    ctx.on('session/disposed', (session) => { this.pending.get(session.id)?.resolve() })
     ctx.on('tools/pre-execute', async (exec, next) => {
       const record = exec.agent && ctx.im.sessions.get(exec.agent.session.id)
-      return this.owns(record) ? { kind: 'deny', reason: 'Tools are disabled for QQ conversations.' } : await next()
+      if (!this.owns(record)) return await next()
+      const toolName = exec.name
+      const isFriendDirect = record?.key.startsWith(`${OWNER}:${this.config.selfId}:friend:`) === true
+      const isGroupChat = record?.key.startsWith(`${OWNER}:${this.config.selfId}:group:`) === true
+
+      // OneBotRoute owns outbound QQ replies; never let the model invoke IM send/reply tools directly.
+      if (toolName === 'im_send' || toolName === 'im_reply' || toolName === 'im_send_file') {
+        ctx.logger.warn('OneBot tool hard-deny: %s (%s) — outbound IM tools disabled', toolName, record?.key ?? 'qq')
+        return { kind: 'deny', reason: 'Tools are disabled for direct IM reply; write your reply as normal text.' }
+      }
+      if (isFriendDirect && this.config.rhythm.privateToolsEnabled) {
+        if (toolName.startsWith('im_')) {
+          ctx.logger.warn('OneBot tool hard-deny: %s (%s) — IM tool disabled in direct chat', toolName, record?.key ?? 'friend')
+          return { kind: 'deny', reason: 'Tools are disabled for QQ conversations.' }
+        }
+        return await next()
+      }
+
+      if (isGroupChat) {
+        const judgeProvider = this.config.rhythm.groupJudgeProvider.trim()
+        const judgeModel = this.config.rhythm.groupJudgeModel.trim()
+        let argsPreview = ''
+        try {
+          argsPreview = typeof exec.arguments === 'string' ? exec.arguments : JSON.stringify(exec.arguments ?? {})
+        } catch {
+          argsPreview = '[unserializable arguments]'
+        }
+        const verdict = await reviewGroupToolCall(
+          ctx,
+          { provider: judgeProvider, model: judgeModel },
+          { toolName, argsPreview, chatKey: record?.key ?? 'group' },
+        )
+        if (verdict.allowed) {
+          ctx.logger.info('Group tool review ALLOW [%s]: %s (%s)', verdict.stage, toolName, record?.key ?? 'group')
+          return await next()
+        }
+        ctx.logger.warn('Group tool review DENY [%s]: %s (%s) — %s', verdict.stage, toolName, record?.key ?? 'group', verdict.reason)
+        return { kind: 'deny', reason: `群聊安全二审未通过：${verdict.reason}` }
+      }
+      return { kind: 'deny', reason: 'Tools are disabled for QQ conversations.' }
     }, { prepend: true })
   }
 
@@ -84,7 +135,16 @@ export class OneBotRoute {
     if (event.type === 'turn/end' && event.data.turn === pending.turn) {
       if (event.data.reason.kind === 'completed' && pending.text?.trim() && !pending.otherClaims.has(pending.turn)) {
         pending.resolve({ session, text: pending.text })
-      } else pending.resolve()
+      } else {
+        this.ctx.logger.warn(
+          'OneBot turn %d ended without reply (reason=%s, hasText=%s, otherClaims=%s).',
+          pending.turn,
+          event.data.reason.kind,
+          Boolean(pending.text?.trim()),
+          pending.otherClaims.has(pending.turn),
+        )
+        pending.resolve()
+      }
     }
   }
 
@@ -101,7 +161,9 @@ export class OneBotRoute {
     if (this.closed || !route || message.sender.self
       || message.via !== 'platform' || message.thread !== undefined
       || source.id !== route.policy.imSourceId || source.bot !== message.chat.bot
-      || !source.writable || !source.users?.includes(message.sender.id) || !source.chats?.includes(ref.id)) {
+      || !source.writable
+      || (source.users !== undefined && !source.users.includes(message.sender.id))
+      || !source.chats?.includes(ref.id)) {
       return { kind: 'ignored', reason: 'OneBot source or binding is not enabled.' }
     }
     const key = `${OWNER}:${this.config.selfId}:${ref.id}`
@@ -109,14 +171,35 @@ export class OneBotRoute {
     const already = host.deliveredTo(key, message.key)
     if (already) return { kind: 'handled', by: OWNER, sessions: [already] }
     const known = host.get(key)
-    if (known && (!this.writable(known, chat)
-      || (this.ctx.agents.get(known.sessionId) && !this.ctx.im.agentHost.live(known.sessionId)))) {
-      return { kind: 'ignored', reason: 'OneBot session is bound elsewhere or already open in another host.' }
+    if (known && !this.writable(known, chat)) {
+      return { kind: 'ignored', reason: 'OneBot session is bound elsewhere or not writable.' }
     }
     const { agentPreset, cwd, model, provider } = this.config
+    const allowPrivateTools = ref.type === 'direct' && this.config.rhythm.privateToolsEnabled
+    const allowReviewedGroupTools = ref.type === 'group'
+      && this.config.rhythm.groupJudgeProvider.trim().length > 0
+      && this.config.rhythm.groupJudgeModel.trim().length > 0
+    const knownToolNames = new Set<string>(
+      ((this.ctx as unknown as { tools?: { list?: () => ReadonlyArray<{ name: string }> } }).tools?.list?.() ?? [])
+        .map(tool => tool.name),
+    )
+    const restrict = allowPrivateTools
+      ? { deny: ['im_send', 'im_reply', 'im_send_file'].filter(name => knownToolNames.size === 0 || knownToolNames.has(name)) }
+      : allowReviewedGroupTools
+        ? { allow: [...GROUP_READONLY_TOOL_ALLOWLIST].filter(name => knownToolNames.has(name)) }
+        : { allow: [] }
     const { sessionId } = await host.ensure({
-      key, owner: OWNER, composition: { agentPreset, cwd, model, provider, restrict: { allow: [] } },
-      bindings: [{ chat, writable: true }], output: 'none',
+      key,
+      owner: OWNER,
+      composition: {
+        agentPreset,
+        cwd,
+        model,
+        provider,
+        restrict,
+      },
+      bindings: [{ chat, writable: true }],
+      output: 'none',
     })
     if (this.closed) return { kind: 'ignored' }
     const { promise, resolve } = Promise.withResolvers<Reply | undefined>()
@@ -132,7 +215,8 @@ export class OneBotRoute {
           identity: {
             channel: 'onebot11',
             accountId: this.config.selfId,
-            externalUserId: message.sender.id,
+            // Group chats always use an isolated group identity so owner private memories never leak into groups.
+            externalUserId: ref.type === 'group' ? ref.id : message.sender.id,
           },
         },
       })
@@ -149,8 +233,56 @@ export class OneBotRoute {
   private async publish(chat: ImChatKey, input: string, id: SessionId, reply: Reply): Promise<void> {
     try {
       if (!await this.ctx.sessions.flush(reply.session) || this.closed || !this.writable(this.ctx.im.sessions.get(id), chat)) return
-      const result = await this.ctx.im.send(chat, h.text(reply.text), { session: id, operationId: `${OWNER}:${id}:${input}` })
-      if (result.status !== 'confirmed') this.ctx.logger.warn('OneBot reply status: %s.', result.status)
+      const sanitized = sanitizeOutboundReply(reply.text)
+      if (sanitized.length === 0) return
+
+      // Optional standalone Hoshiori Memes plugin integration (no hard coupling).
+      let cleanText = sanitized
+      let memeDataUri: string | undefined
+      const memesGetter = (this.ctx as unknown as { get?: (name: string) => unknown }).get?.('hoshioriMemes') as {
+        extractAndPickMeme?: (text: string, ctx: { chatKey: string; isGroup: boolean }) => Promise<{
+          cleanText: string
+          meme?: { dataUri: string }
+        }>
+      } | undefined
+      if (typeof memesGetter?.extractAndPickMeme === 'function') {
+        const extracted = await memesGetter.extractAndPickMeme(sanitized, {
+          chatKey: chat,
+          isGroup: chat.includes('|group:'),
+        })
+        cleanText = extracted.cleanText
+        memeDataUri = extracted.meme?.dataUri
+      }
+
+      const delayMs = this.config.rhythm.bubbleDelayMs
+      if (cleanText.length > 0) {
+        const bubbles = splitIntoBubbles(cleanText, {
+          enabled: this.config.rhythm.bubbleSplitEnabled,
+          maxBubbles: this.config.rhythm.bubbleMaxCount,
+        })
+        for (let i = 0; i < bubbles.length; i += 1) {
+          const bubble = bubbles[i]
+          if (bubble === undefined) continue
+          if (i > 0 && delayMs > 0) {
+            await new Promise<void>((resolve) => { setTimeout(resolve, delayMs) })
+            if (this.closed) return
+          }
+          const operationId = i === 0 ? `${OWNER}:${id}:${input}` : `${OWNER}:${id}:${input}:b${i}`
+          const result = await this.ctx.im.send(chat, h.text(bubble), { session: id, operationId })
+          if (result.status !== 'confirmed') this.ctx.logger.warn('OneBot reply status: %s.', result.status)
+        }
+      }
+      if (memeDataUri !== undefined && !this.closed) {
+        if (cleanText.length > 0 && delayMs > 0) {
+          await new Promise<void>((resolve) => { setTimeout(resolve, delayMs) })
+          if (this.closed) return
+        }
+        const memeResult = await this.ctx.im.send(chat, h('img', { src: memeDataUri }), {
+          session: id,
+          operationId: `${OWNER}:${id}:${input}:meme`,
+        })
+        if (memeResult.status !== 'confirmed') this.ctx.logger.warn('OneBot meme status: %s.', memeResult.status)
+      }
     } catch {
       this.ctx.logger.warn('OneBot reply could not be published.')
     }

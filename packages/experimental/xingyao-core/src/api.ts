@@ -2,9 +2,18 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { ConnectionFetchMethod, HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
-import { ZodError } from 'zod'
-import { identityInput, relationInput } from './domains.ts'
+import { ZodError, z } from 'zod'
+import { identityInput, personaPresetActionInput, relationInput, sessionRouteActionInput } from './domains.ts'
+import type { RuntimeLogLevel } from './diagnostics.ts'
 import type XingyaoService from './index.ts'
+
+const clearActionInput = z.strictObject({ action: z.literal('clear') })
+const apiPingInput = z.strictObject({
+  targets: z.array(z.strictObject({
+    provider: z.string().trim().min(1).max(128),
+    model: z.string().trim().min(1).max(128),
+  })).min(1).max(10),
+})
 
 const BASE = '/api/hoshiori/xingyao'
 const headers = { 'Cache-Control': 'no-store' }
@@ -50,4 +59,42 @@ export function registerXingyaoApi(ctx: Context, connection: HostConnectionHandl
   route('relations', ['GET', 'POST'], async request => request.method === 'GET'
     ? service.listRelations()
     : service.bindRelation(relationInput.parse(await request.json())))
+  route('personas', ['GET', 'POST'], async request => request.method === 'GET'
+    ? service.getPersonaLibrary()
+    : service.applyPersonaAction(personaPresetActionInput.parse(await request.json())))
+  route('session-routes', ['GET', 'POST'], async request => request.method === 'GET'
+    ? service.getSessionRoutes()
+    : service.applySessionRouteAction(sessionRouteActionInput.parse(await request.json())))
+  route('logs', ['GET', 'POST'], async (request) => {
+    if (request.method === 'POST') {
+      clearActionInput.parse(await request.json())
+      return service.clearRuntimeLogs()
+    }
+    const url = new URL(request.url)
+    const rawLevel = url.searchParams.get('level') ?? 'all'
+    const level: RuntimeLogLevel | 'all' = rawLevel === 'debug' || rawLevel === 'info' || rawLevel === 'warn' || rawLevel === 'error'
+      ? rawLevel
+      : 'all'
+    const rawLimit = Number(url.searchParams.get('limit') ?? '300')
+    const rawSinceId = url.searchParams.get('sinceId')
+    const parsedSinceId = rawSinceId !== null && rawSinceId.length > 0 ? Number(rawSinceId) : undefined
+    return service.getRuntimeLogs({
+      level,
+      source: url.searchParams.get('source') ?? undefined,
+      q: url.searchParams.get('q') ?? undefined,
+      limit: Number.isFinite(rawLimit) ? rawLimit : 300,
+      ...(parsedSinceId !== undefined && Number.isFinite(parsedSinceId) && parsedSinceId > 0 ? { sinceId: parsedSinceId } : {}),
+    })
+  })
+  route('telemetry', ['GET', 'POST'], async (request) => {
+    if (request.method === 'POST') {
+      clearActionInput.parse(await request.json())
+      return service.clearTelemetry()
+    }
+    return service.getTelemetry()
+  })
+  route('api-ping', ['POST'], async (request) => {
+    const parsed = apiPingInput.parse(await request.json())
+    return service.pingApiTargets(parsed.targets)
+  })
 }

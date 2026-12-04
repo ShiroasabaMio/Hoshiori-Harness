@@ -24,6 +24,7 @@ interface TurnState {
 export class TurnSnapshotManager {
   private readonly messages = new Map<MessageId, { sessionId: SessionId; attribution: TurnAttribution }>()
   private readonly turns = new Map<SessionId, TurnState>()
+  private readonly latestAttributions = new Map<SessionId, TurnAttribution>()
 
   /**
    * Register source evidence for a queued message.
@@ -44,6 +45,7 @@ export class TurnSnapshotManager {
       : UNKNOWN
     this.messages.delete(messageId)
     this.messages.set(messageId, { sessionId, attribution: source })
+    if (source.kind === 'external') this.latestAttributions.set(sessionId, source)
     if (this.messages.size > MAX_ATTRIBUTIONS) {
       const oldest = this.messages.keys().next()
       if (!oldest.done) this.messages.delete(oldest.value)
@@ -150,6 +152,15 @@ export class TurnSnapshotManager {
   }
 
   /**
+   * Read the latest known external attribution for a session, even before prompt freeze.
+   * @param sessionId - Session to inspect.
+   * @returns the latest external attribution if any.
+   */
+  getLatestAttribution(sessionId: SessionId): TurnAttribution | undefined {
+    return this.latestAttributions.get(sessionId)
+  }
+
+  /**
    * Release state for a completed turn.
    * @param sessionId - Session ending the turn.
    * @param turn - Durable turn number.
@@ -165,6 +176,7 @@ export class TurnSnapshotManager {
    */
   dispose(sessionId: SessionId): void {
     this.turns.delete(sessionId)
+    this.latestAttributions.delete(sessionId)
     for (const [messageId, entry] of this.messages) {
       if (entry.sessionId === sessionId) this.messages.delete(messageId)
     }

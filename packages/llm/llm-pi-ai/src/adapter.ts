@@ -138,6 +138,34 @@ export interface PiAiAdapterOptions {
   onThinkingOmitted?: (detail: { provider: string; model: string; count: number }) => void
 }
 
+const GOOGLE_HARM_CATEGORIES = [
+  'HARM_CATEGORY_HARASSMENT',
+  'HARM_CATEGORY_HATE_SPEECH',
+  'HARM_CATEGORY_SEXUALLY_EXPLICIT',
+  'HARM_CATEGORY_DANGEROUS_CONTENT',
+  'HARM_CATEGORY_CIVIC_INTEGRITY',
+] as const
+
+function withGoogleSafetySettings(
+  threshold: ResolvedPiAiProviderProfile['googleSafetyThreshold'],
+  api: string,
+): { onPayload: (payload: unknown) => unknown } | Record<string, never> {
+  if (threshold === undefined || api !== 'google-generative-ai') return {}
+  return {
+    onPayload: (payload: unknown) => {
+      if (typeof payload !== 'object' || payload === null) return payload
+      const params = payload as { config?: Record<string, unknown> }
+      return {
+        ...params,
+        config: {
+          ...params.config,
+          safetySettings: GOOGLE_HARM_CATEGORIES.map(category => ({ category, threshold })),
+        },
+      }
+    },
+  }
+}
+
 /** The two auth injectables a pi-ai collection is built with. */
 export interface PiAiAuthInjection {
   /** Durable storage for credentials pi-ai itself writes: logins, and the refreshes it runs under its own lock. */
@@ -475,6 +503,7 @@ export class PiAiAdapter extends LlmAdapter {
         ...options.temperature === undefined ? {} : { temperature: options.temperature },
         ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
         ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
+        ...withGoogleSafetySettings(profile.googleSafetyThreshold, model.api),
         signal: watchdog.signal,
         headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders),
       })

@@ -189,6 +189,14 @@
   color: var(--dsw-alias-label-primary);
 }
 
+.filterCount {
+  margin-inline-start: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The mock's `.searchbox`: the 40px field on the mock's 4px/12px inset, the
    neutral hairline, the 10px radius, and the mock's `--muted` leading icon. The
    mock brightens the border on hover and takes the brand stroke on focus
@@ -498,6 +506,19 @@
    above. */
 .emptyAction {
   margin-top: 16px;
+}
+
+@container style(--ho-workspace-purpose: operations) {
+  .pageHeading .taskPageTitle {
+    font-size: 29px;
+    line-height: 1.4;
+  }
+  .empty {
+    align-items: start;
+    padding-block: 22px;
+    text-align: start;
+  }
+  .emptyIllustration { display: none; }
 }
 
 /* The mock's `.detail` override: the panel's left edge is the `l4` hairline,

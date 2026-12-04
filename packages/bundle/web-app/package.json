@@ -63,6 +63,7 @@
     "@deepseek-ai/dsh-experimental-xingyao-core": "workspace:*",
     "@deepseek-ai/dsh-experimental-xingyao-memory": "workspace:*",
     "@deepseek-ai/dsh-host-authentication-token": "workspace:*",
+    "@deepseek-ai/dsh-hoshiori-memes": "workspace:*",
     "@deepseek-ai/dsh-hoshiori-onebot": "workspace:*",
     "@deepseek-ai/dsh-im": "workspace:*",
     "@deepseek-ai/dsh-agent-instructions": "workspace:*",

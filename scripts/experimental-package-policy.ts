@@ -6,6 +6,7 @@
  * experimental name only through this map.
  */
 export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, string>> = {
+  'packages/experimental/hoshiori-memes': '@deepseek-ai/dsh-hoshiori-memes',
   'packages/experimental/hoshiori-onebot': '@deepseek-ai/dsh-hoshiori-onebot',
   'packages/experimental/environment-local': '@deepseek-ai/dsh-environment-local',
   'packages/experimental/environment-ssh-config': '@deepseek-ai/dsh-environment-ssh-config',

@@ -21,6 +21,10 @@
   flex-wrap: wrap;
 }
 
+.headerRow[data-embedded] {
+  justify-content: flex-end;
+}
+
 .headerTitleGroup {
   display: flex;
   flex-direction: column;
@@ -50,22 +54,16 @@
   flex-shrink: 0;
 }
 
-/* Open Editorial Sections — Zero Box-Inside-Box Clutter */
+/* Distinct Section Cards — Clear Visual Separation */
 .card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
   min-width: 0;
-  padding: 20px 0 6px;
-  border: none;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 0;
-  background: transparent;
-}
-
-.card:first-child {
-  padding-top: 2px;
-  border-top: none;
+  padding: 20px 24px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-secondary);
 }
 
 .cardHeader {
@@ -74,18 +72,20 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
 }
 
 .cardTitleGroup {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
 }
 
 .cardTitle {
   margin: 0;
-  font-size: 15px;
+  font-size: 15.5px;
   line-height: 22px;
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
@@ -93,7 +93,7 @@
 
 .cardDescription {
   margin: 0;
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -318,7 +318,7 @@
   padding: 0 12px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--dsw-radius-sm);
-  background: var(--ho-card-glass-bg, var(--dsw-specific-input-major));
+  background: var(--dsw-alias-bg-primary);
   color: var(--dsw-alias-label-primary);
   font-size: 13px;
   line-height: 20px;
@@ -610,10 +610,223 @@
   gap: 8px;
 }
 
+/* Top Sticky Directory Bar + Scrollable Focused Sections */
+.topTocBar {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsw-alias-bg-secondary) 92%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.topTocBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out),
+    color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+}
+
+@media (hover: hover) {
+  .topTocBtn:hover:not(.topTocBtnActive) {
+    background: var(--dsw-alias-state-business-tertiary);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.topTocBtnActive {
+  background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-label-inverse);
+}
+
+.anchorTarget {
+  scroll-margin-top: 68px;
+}
+
+.workbenchMain {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.pageHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.pageHeadTitle {
+  margin: 0 0 4px;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--dsw-alias-label-primary);
+}
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.kpiCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-left: 3px solid var(--space-accent, var(--dsw-alias-brand-primary));
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-secondary);
+  min-width: 0;
+}
+
+.kpiTag {
+  font-family: var(--ds-font-family-code);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--space-accent, var(--dsw-alias-brand-text));
+}
+
+.kpiValue {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--dsw-alias-label-primary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kpiSub {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.flowStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.flowNode {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-primary);
+}
+
+.flowNodeActive {
+  border-color: var(--space-accent, var(--dsw-alias-border-selected));
+  background: var(--dsw-alias-state-business-tertiary);
+}
+
+.flowNodeTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dsw-alias-label-primary);
+}
+
+.flowLed {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-state-idle-primary);
+}
+
+.flowLedOn {
+  background: var(--dsw-alias-state-success-primary);
+}
+
+.flowNodeSub {
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subGroupTitle {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.toggleGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+}
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-primary);
+}
+
+@media (max-width: 780px) {
+  .workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workbenchSide {
+    position: static;
+  }
+  .workbenchNav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .workbenchNavBtn {
+    width: auto;
+  }
+  .kpiGrid,
+  .flowStrip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 680px) {
   .channelMetaGrid,
   .formGrid,
-  .statusGrid {
+  .statusGrid,
+  .toggleGrid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

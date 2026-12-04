@@ -72,6 +72,28 @@ describe('LayoutController', () => {
     expect(second.closeRightbar).toHaveBeenCalledTimes(1)
   })
 
+  it('shows the startup panel while the current session restores', () => {
+    const panels = fakePanels()
+    const service = new LayoutController(panels, () => true, createSnapshotStore({ activePanelId: null }))
+    const restoration = service.beginNavigation()
+    const panelId = 'home' as MainPanelId
+
+    service.selectPanel(panelId, { startup: true })
+
+    expect(panels.selectPanel).toHaveBeenCalledWith(panelId)
+    expect(restoration.aborted).toBe(false)
+  })
+
+  it('keeps the explicit panel selection when the startup panel registers later', () => {
+    const panels = fakePanels()
+    const service = new LayoutController(panels, () => true, createSnapshotStore({ activePanelId: null }))
+
+    service.selectPanel(null)
+    service.selectPanel('home' as MainPanelId, { startup: true })
+
+    expect(panels.selectPanel).toHaveBeenCalledExactlyOnceWith(null)
+  })
+
   it('rejects an absent main entry without changing selection or cancelling pending navigation', () => {
     const panels = fakePanels()
     const present = new Set(['panel-a'])

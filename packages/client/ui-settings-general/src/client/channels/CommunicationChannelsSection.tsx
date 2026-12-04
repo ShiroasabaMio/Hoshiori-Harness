@@ -4,6 +4,7 @@ import { IconGlobeOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   createOneBotApiClient,
+  DEFAULT_ONEBOT_RHYTHM,
   validateOneBotDraft,
   type ConfigView,
   type ModelOption,
@@ -12,12 +13,14 @@ import {
   type OneBotApiClient,
   type OneBotConfig,
   type OneBotConnectionConfig,
+  type OneBotRhythmConfig,
   type PresetOption,
   type ProfileOption,
   type ProviderOption,
   type SnowLumaSnippet,
 } from './onebot-api.ts'
 import { ChannelOverview } from './ChannelOverview.tsx'
+import { ChatRhythmPanel } from './ChatRhythmPanel.tsx'
 import { ConnectionStatusPanel } from './ConnectionStatusPanel.tsx'
 import { ConnectionSettingsPanel } from './ConnectionSettingsPanel.tsx'
 import { AccessControlPanel } from './AccessControlPanel.tsx'
@@ -27,9 +30,22 @@ import css from './CommunicationChannels.module.css'
 
 const STATUS_POLL_INTERVAL_MS = 15_000
 
+type ChannelSectionId = 'overview' | 'connection' | 'access' | 'rhythm' | 'binding' | 'snowluma'
+
+const CHANNEL_NAV_ITEMS: readonly { id: ChannelSectionId; label: string }[] = [
+  { id: 'overview', label: '概览与状态' },
+  { id: 'connection', label: '连接与鉴权' },
+  { id: 'access', label: '好友与权限' },
+  { id: 'rhythm', label: '聊天气质与群聊' },
+  { id: 'binding', label: '模型与工作区' },
+  { id: 'snowluma', label: 'SnowLuma 配置' },
+]
+
 export interface CommunicationChannelsInjected {
   /** Optional custom API client for testing or host injection. */
   api?: OneBotApiClient | undefined
+  /** Use the enclosing workspace's title and introductory copy. */
+  embedded?: boolean | undefined
   /** Optional status poll interval override (0 disables background polling). */
   pollIntervalMs?: number | undefined
 }
@@ -48,8 +64,22 @@ function cloneConfig(config: OneBotConfig): OneBotConfig {
     accessControl: {
       ...config.accessControl,
       allowUserIds: [...config.accessControl.allowUserIds],
+      ...(config.accessControl.allowGroupIds === undefined
+        ? {}
+        : { allowGroupIds: [...config.accessControl.allowGroupIds] }),
     },
     agentBinding: { ...config.agentBinding },
+    ...(config.rhythm === undefined
+      ? {}
+      : {
+        rhythm: {
+          ...config.rhythm,
+          groupWakeNames: [...config.rhythm.groupWakeNames],
+          ...(config.rhythm.botAccountIds === undefined
+            ? {}
+            : { botAccountIds: [...config.rhythm.botAccountIds] }),
+        },
+      }),
   }
 }
 
@@ -60,6 +90,7 @@ function cloneConfig(config: OneBotConfig): OneBotConfig {
  */
 export function CommunicationChannelsSection({
   api: injectedApi,
+  embedded = false,
   pollIntervalMs = STATUS_POLL_INTERVAL_MS,
 }: CommunicationChannelsSectionProps) {
   const api = useMemo(() => injectedApi ?? createOneBotApiClient(), [injectedApi])
@@ -70,6 +101,7 @@ export function CommunicationChannelsSection({
   const [draft, setDraft] = useState<OneBotConfig | null>(null)
   const [tokenInput, setTokenInput] = useState('')
   const [expanded, setExpanded] = useState(true)
+  const [activeSection, setActiveSection] = useState<ChannelSectionId>('overview')
 
   const [profiles, setProfiles] = useState<ProfileOption[]>([])
   const [presets, setPresets] = useState<PresetOption[]>([])
@@ -184,9 +216,7 @@ export function CommunicationChannelsSection({
   const clearFieldError = (field: string): void => {
     setFieldErrors((prev) => {
       if (!(field in prev)) return prev
-      const next = { ...prev }
-      delete next[field]
-      return next
+      return Object.fromEntries(Object.entries(prev).filter(([key]) => key !== field))
     })
   }
 
@@ -199,6 +229,14 @@ export function CommunicationChannelsSection({
   const updateAccessControl = (patch: Partial<OneBotAccessControlConfig>): void => {
     setDraft(prev => (prev === null ? prev : { ...prev, accessControl: { ...prev.accessControl, ...patch } }))
     for (const key of Object.keys(patch)) clearFieldError(`accessControl.${key}`)
+    setFeedback(null)
+  }
+
+  const updateRhythm = (patch: Partial<OneBotRhythmConfig>): void => {
+    setDraft(prev => (prev === null
+      ? prev
+      : { ...prev, rhythm: { ...(prev.rhythm ?? DEFAULT_ONEBOT_RHYTHM), ...patch } }))
+    for (const key of Object.keys(patch)) clearFieldError(`rhythm.${key}`)
     setFeedback(null)
   }
 
@@ -331,7 +369,7 @@ export function CommunicationChannelsSection({
         if (!(issue.field in nextErrors)) nextErrors[issue.field] = issue.message
       }
       setFieldErrors(nextErrors)
-      setFeedback({ kind: 'error', message: issues[0]!.message })
+      setFeedback({ kind: 'error', message: issues[0]?.message ?? '' })
       return
     }
 
@@ -390,13 +428,13 @@ export function CommunicationChannelsSection({
 
   return (
     <div className={css.section} data-hoshiori-channels="true">
-      <div className={css.headerRow}>
-        <div className={css.headerTitleGroup}>
+      <div className={css.headerRow} data-embedded={embedded || undefined}>
+        {!embedded && <div className={css.headerTitleGroup}>
           <h2 className={css.title}>通信渠道（Communication Channels）</h2>
           <p className={css.subtitle}>
             通过可视化界面管理 Hoshiori 外部通信渠道，无需手动编辑 YAML 或查找端口。
           </p>
-        </div>
+        </div>}
         <div className={css.headerActions}>
           <button
             type="button"
@@ -451,101 +489,136 @@ export function CommunicationChannelsSection({
             </div>
           )}
 
-          {/* 1. Channel Overview */}
-          <ChannelOverview
-            config={draft}
-            runtime={view.runtime}
-            expanded={expanded}
-            refreshing={refreshingStatus}
-            busy={saving}
-            onToggleEnabled={(enabled) => { updateConnection({ enabled }) }}
-            onToggleExpanded={() => { setExpanded(prev => !prev) }}
-            onRefreshStatus={() => { void refreshStatus() }}
-          />
+          <div className={css.workbenchMain}>
+            <nav className={css.topTocBar} aria-label="QQ 频道设置目录">
+              {CHANNEL_NAV_ITEMS.map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={clsx(
+                    css.topTocBtn,
+                    activeSection === item.id && css.topTocBtnActive,
+                  )}
+                  onClick={() => {
+                    setActiveSection(item.id)
+                    document.getElementById(`ch-sec-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </nav>
 
-          {expanded && (
-            <>
-              {/* 5. Connection Status */}
+            <div id="ch-sec-overview" className={clsx(css.workbenchMain, css.anchorTarget)}>
+              <ChannelOverview
+                config={draft}
+                runtime={view.runtime}
+                expanded={expanded}
+                refreshing={refreshingStatus}
+                busy={saving}
+                onToggleEnabled={(enabled) => { updateConnection({ enabled }) }}
+                onToggleExpanded={() => { setExpanded(prev => !prev) }}
+                onRefreshStatus={() => { void refreshStatus() }}
+              />
               <ConnectionStatusPanel
                 runtime={view.runtime}
                 refreshing={refreshingStatus}
                 onRefresh={() => { void refreshStatus() }}
               />
+            </div>
 
-              {/* 2. Connection Settings */}
-              <ConnectionSettingsPanel
-                connection={draft.connection}
-                authentication={view.authentication}
-                tokenInput={tokenInput}
-                fieldErrors={fieldErrors}
-                disabled={saving}
-                onChangeConnection={updateConnection}
-                onChangeTokenInput={(val) => {
-                  setTokenInput(val)
-                  clearFieldError('token')
-                  setFeedback(null)
-                }}
-              />
-
-              {/* 3. Message Access Control */}
-              <AccessControlPanel
-                accessControl={draft.accessControl}
-                supportedSources={view.supportedSources}
-                mutatingFriend={mutatingFriend}
-                disabled={saving}
-                onAddFriend={handleAddFriend}
-                onRemoveFriend={handleRemoveFriend}
-                onChangeAccessControl={updateAccessControl}
-              />
-
-              {/* 4. Agent Binding */}
-              <AgentBindingPanel
-                binding={draft.agentBinding}
-                profiles={profiles}
-                presets={presets}
-                providers={providers}
-                models={models}
-                loadingModels={loadingModels}
-                checkingDir={checkingDir}
-                dirCheckResult={dirCheckResult}
-                fieldErrors={fieldErrors}
-                disabled={saving}
-                onChangeBinding={updateBinding}
-                onSelectProvider={handleSelectProvider}
-                onCheckWorkingDirectory={() => { void handleCheckWorkingDirectory() }}
-              />
-
-              {/* Save Bar */}
-              <div className={css.saveBar}>
-                <span className={css.saveStatusText}>
-                  {isDirty
-                    ? `有未保存的更改（当前版本 r${view.revision}）`
-                    : `配置已同步（版本 r${view.revision}）`}
-                </span>
-                <div className={css.saveActions}>
-                  <button
-                    type="button"
-                    className={css.buttonSecondary}
-                    disabled={!isDirty || saving}
-                    onClick={handleResetDraft}
-                  >
-                    放弃更改
-                  </button>
-                  <button
-                    type="button"
-                    className={css.buttonPrimary}
-                    disabled={!isDirty || saving}
-                    onClick={() => { void handleSave() }}
-                  >
-                    {saving ? '保存中…' : '保存配置'}
-                  </button>
+            {expanded && (
+              <>
+                <div id="ch-sec-connection" className={css.anchorTarget}>
+                  <ConnectionSettingsPanel
+                    connection={draft.connection}
+                    authentication={view.authentication}
+                    tokenInput={tokenInput}
+                    fieldErrors={fieldErrors}
+                    disabled={saving}
+                    onChangeConnection={updateConnection}
+                    onChangeTokenInput={(val) => {
+                      setTokenInput(val)
+                      clearFieldError('token')
+                      setFeedback(null)
+                    }}
+                  />
                 </div>
-              </div>
 
-              {/* 6. SnowLuma Configuration */}
-              <SnowLumaPanel snippet={snowLuma} loading={loadingSnowLuma} />
-            </>
-          )}
+                <div id="ch-sec-access" className={css.anchorTarget}>
+                  <AccessControlPanel
+                    accessControl={draft.accessControl}
+                    supportedSources={view.supportedSources}
+                    mutatingFriend={mutatingFriend}
+                    disabled={saving}
+                    onAddFriend={handleAddFriend}
+                    onRemoveFriend={handleRemoveFriend}
+                    onChangeAccessControl={updateAccessControl}
+                  />
+                </div>
+
+                <div id="ch-sec-rhythm" className={css.anchorTarget}>
+                  <ChatRhythmPanel
+                    rhythm={draft.rhythm}
+                    accessControl={draft.accessControl}
+                    providers={providers}
+                    api={api}
+                    disabled={saving}
+                    onChangeRhythm={updateRhythm}
+                    onChangeAccessControl={updateAccessControl}
+                  />
+                </div>
+
+                <div id="ch-sec-binding" className={css.anchorTarget}>
+                  <AgentBindingPanel
+                    binding={draft.agentBinding}
+                    profiles={profiles}
+                    presets={presets}
+                    providers={providers}
+                    models={models}
+                    loadingModels={loadingModels}
+                    checkingDir={checkingDir}
+                    dirCheckResult={dirCheckResult}
+                    fieldErrors={fieldErrors}
+                    disabled={saving}
+                    onChangeBinding={updateBinding}
+                    onSelectProvider={handleSelectProvider}
+                    onCheckWorkingDirectory={() => { void handleCheckWorkingDirectory() }}
+                  />
+                </div>
+
+                <div className={css.saveBar}>
+                  <span className={css.saveStatusText}>
+                    {isDirty
+                      ? `有未保存的更改（当前版本 r${view.revision}）`
+                      : `配置已同步（版本 r${view.revision}）`}
+                  </span>
+                  <div className={css.saveActions}>
+                    <button
+                      type="button"
+                      className={css.buttonSecondary}
+                      disabled={!isDirty || saving}
+                      onClick={handleResetDraft}
+                    >
+                      放弃更改
+                    </button>
+                    <button
+                      type="button"
+                      className={css.buttonPrimary}
+                      disabled={!isDirty || saving}
+                      onClick={() => { void handleSave() }}
+                    >
+                      {saving ? '保存中…' : '保存配置'}
+                    </button>
+                  </div>
+                </div>
+
+                <div id="ch-sec-snowluma" className={css.anchorTarget}>
+                  <SnowLumaPanel snippet={snowLuma} loading={loadingSnowLuma} />
+                </div>
+              </>
+            )}
+          </div>
         </>
       )}
     </div>

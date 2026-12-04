@@ -345,6 +345,40 @@ describe('UiWorkspaceService', () => {
     expect(b.notify).not.toHaveBeenCalled()
   })
 
+  it.each(['panel', 'session'] as const)('keeps desktop startup separate from %s selection', async (selection) => {
+    vi.stubGlobal('__HOSHIORI_DESKTOP__', true)
+    const prepared = Promise.withResolvers<WorkspaceView>()
+    const b = bench({
+      workspaces: workspaceState(),
+      sessions: sessionState(),
+      configureWorkspaces: (workspaces) => {
+        workspaces.initializeDefault.mockImplementation(async () => {
+          const item = await prepared.promise
+          workspaces.list.set(workspaceState([item]))
+          return item
+        })
+      },
+    })
+    b.layout.selectPanel('other-panel' as MainPanelId)
+    b.layout.selectPanel(null)
+    const [signal] = b.workspaces.initializeDefault.mock.calls[0]!
+    expect(signal?.aborted).toBe(false)
+    if (selection === 'session') b.uiWorkspace.openSession(sid('manual'))
+    prepared.resolve(workspace('default'))
+
+    if (selection === 'panel') {
+      await vi.waitFor(() => {
+        expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-default'), { source: 'mainView', facets: { conversation: true } })
+      })
+      expect(b.selectPanel.mock.calls).toEqual([['other-panel'], [null]])
+    } else {
+      await setImmediate()
+      expect(signal?.aborted).toBe(true)
+      expect(b.sessions.create).not.toHaveBeenCalled()
+      expect(b.sessions.retain.mock.calls.map(args => args[0])).toEqual([sid('manual')])
+    }
+  })
+
   it('leaves an ineligible empty installation without a Session or failure notice', async () => {
     const b = bench({ workspaces: workspaceState(), sessions: sessionState() })
     await setImmediate()

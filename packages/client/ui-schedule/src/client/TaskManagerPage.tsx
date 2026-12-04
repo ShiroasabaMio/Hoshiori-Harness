@@ -50,6 +50,8 @@ export interface TaskManagerInjected extends TaskDetailInjected {
   readonly onClearEnded: () => Promise<void>
   /** Create a task directly through the Host, without a model request. */
   readonly onCreateTask: (request: ScheduleCreateRequest) => Promise<TaskCreateOutcome>
+  /** Optional handoff consumed when launched from the Operations summary card. */
+  readonly consumeLaunchIntent?: () => { taskId?: ScheduleId; createManual?: boolean } | null
 }
 
 /** Root-scoped task catalog props derived from the framework and injected actions. */
@@ -66,7 +68,7 @@ type StatusFilter = 'all' | ScheduleCatalogEntry['status']
  * @returns the searchable task list beside the selected task's detail.
  */
 export function TaskManagerPage(props: TaskManagerPageProps) {
-  const { useCatalog, onNewTask, onUseRecommendation, onClearEnded, onRetry, onCreateTask, t } = props
+  const { useCatalog, onNewTask, onUseRecommendation, onClearEnded, onRetry, onCreateTask, consumeLaunchIntent, t } = props
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
   const [manualOpen, setManualOpen] = useState(false)
   const catalog = useCatalog(snapshot => snapshot)
@@ -74,6 +76,18 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active')
   const [selectedId, setSelectedId] = useState<ScheduleId | null>(null)
+
+  useEffect(() => {
+    const intent = consumeLaunchIntent?.()
+    if (!intent) return
+    if (intent.taskId !== undefined) {
+      setManualOpen(false)
+      setSelectedId(intent.taskId)
+    } else if (intent.createManual) {
+      setSelectedId(null)
+      setManualOpen(true)
+    }
+  }, [consumeLaunchIntent])
   const [clearConfirm, setClearConfirm] = useState(false)
   const [clearMenu, setClearMenu] = useState(false)
   const [clearing, setClearing] = useState(false)
@@ -97,10 +111,12 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   const confirming = records.find(record => record.id === confirmId)
   // The bulk action's target and count come from the complete catalog, not from
   // the filtered rows: it removes every ended task, whatever the view shows.
-  const endedCount = useMemo(
-    () => records.filter(record => record.status === 'ended').length,
-    [records],
-  )
+  const counts = useMemo(() => {
+    const next = { all: records.length, active: 0, paused: 0, ended: 0 }
+    for (const record of records) next[record.status] += 1
+    return next
+  }, [records])
+  const endedCount = counts.ended
   const rowIndex = useMemo(() => new TextSearchIndex(
     records.filter(record => statusFilter === 'all' || record.status === statusFilter)
       .toSorted((left, right) => Date.parse(taskNextRunAt(left)) - Date.parse(taskNextRunAt(right))),
@@ -204,7 +220,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
         <div className={css.pageScroll}>
           <div className={css.pageContent}>
             <div className={css.pageHeading}>
-              <h1 ref={headingRef} tabIndex={-1}>{t('title')}</h1>
+              <h1 className={css.taskPageTitle} ref={headingRef} tabIndex={-1}>{t('title')}</h1>
               <div className={css.creationActions}>
                 <span className={css.createGroup} role="group" aria-label={t('host.create')}>
                   <Button variant="primary" size="sm" className={clsx(css.headerAction, css.createPrimary)} icon={<IconPlusOutlineRegular size={13} />}
@@ -236,6 +252,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                     onClick={() => { setStatusFilter(value) }}
                   >
                     {t(value === 'all' ? 'statusFilter.all' : `status.${value}`)}
+                    {status === 'ready' && <span className={css.filterCount} aria-hidden="true">{counts[value]}</span>}
                   </button>
                 ))}
               </div>

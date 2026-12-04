@@ -43,6 +43,8 @@
       "@deepseek-ai/dsh-client-ui-entry-customization/src/*": ["./packages/client/ui-entry-customization/src/*"],
       "@deepseek-ai/dsh-im-bundle": ["./packages/experimental/im-bundle/src/index.ts"],
       "@deepseek-ai/dsh-im-bundle/src/*": ["./packages/experimental/im-bundle/src/*"],
+      "@deepseek-ai/dsh-hoshiori-memes": ["./packages/experimental/hoshiori-memes/src/index.ts"],
+      "@deepseek-ai/dsh-hoshiori-memes/src/*": ["./packages/experimental/hoshiori-memes/src/*"],
       "@deepseek-ai/dsh-hoshiori-onebot": ["./packages/experimental/hoshiori-onebot/src/index.ts"],
       "@deepseek-ai/dsh-hoshiori-onebot/src/*": ["./packages/experimental/hoshiori-onebot/src/*"],
       "@deepseek-ai/dsh-experimental-xingyao-core": ["./packages/experimental/xingyao-core/src/index.ts"],

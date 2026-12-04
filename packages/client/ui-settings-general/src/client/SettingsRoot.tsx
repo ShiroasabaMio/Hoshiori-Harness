@@ -123,6 +123,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
   const {
     wide, reconnect, useConnectionState, useSections, useOnboardingSteps, useSessions, renderSlot, renderFactorySlot, t,
     useDesktopUpdate, openDesktopUpdate, useStore, actions, useShortcuts, useDocumentPortal,
+    hoshioriDesktop = false,
   } = props
   const Portal = useDocumentPortal()
   const { open, activeId } = useStore(state => state)
@@ -149,14 +150,14 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
   })
   const onboardingStep = requestedOnboarding !== undefined
     ? onboardingSteps.find(step => step.id === requestedOnboarding)
-    : onboardingActive
+    : onboardingActive && !hoshioriDesktop
       ? onboardingSteps.find(step => !completedOnboarding.has(step.id))
       : undefined
 
   useEffect(() => {
-    if (onboardingActive) return
+    if (onboardingActive || hoshioriDesktop) return
     setCompletedOnboarding(new Set())
-  }, [onboardingActive])
+  }, [onboardingActive, hoshioriDesktop])
 
   const onboardingStepSeen = useRef(onboardingStep)
   // An onboarding step owns the viewport and marks `#root` inert. The panel portals

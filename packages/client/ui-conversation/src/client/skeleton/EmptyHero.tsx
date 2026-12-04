@@ -1,7 +1,6 @@
 // The composer remains in ConversationRoot so switching out of the blank-draft
 // phase does not remount its textarea.
 
-import { useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 import {
   HoshioriEmblem, IconChevronDownOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
@@ -74,59 +73,21 @@ export interface HeroShellProps {
 }
 
 /**
- * Render the Hoshiori geometric hero emblem (34px).
- * @param _props - hover state reserved for future celestial motion.
- * @returns the geometric mark svg element.
- */
-function HeroEmblem(_props: { hovering: boolean }) {
-  return <HoshioriEmblem className={css.fish} size={34} />
-}
-
-/**
  * Render the hero chrome (headline only; no composer, no workspace row).
  * @param props - see {@link HeroShellProps}.
  * @returns the centered hero element tree.
  */
 export function HeroShell({ t, renderSlot, headline, children }: HeroShellProps) {
-  const [hovering, setHovering] = useState(false)
   return (
     <div className={css.root}>
       <div className={css.stack}>
-        <div className={css.stageCard}>
-          <div className={css.hudEyebrowRow} aria-hidden="true">
-            <span className={css.hudDot} />
-            <span className={css.hudEyebrow}>HOSHIORI // ORBITAL SESSION READY</span>
-          </div>
-          <div className={css.headline}>
-            {/* figma 34:10412: fish 34×25 leading the headline, gap 10. */}
-            <span
-              className={css.fishHitbox}
-              onPointerEnter={(event) => {
-                if (event.pointerType !== 'touch'
-                  && window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {
-                  setHovering(true)
-                }
-              }}
-              onPointerLeave={() => { setHovering(false) }}
-            >
-              {renderSlot('conversation.hero.brand.mark', { size: 34 }, {
-                fallback: <HeroEmblem hovering={hovering} />,
-              })}
-            </span>
-            <span className={css.titleGroup}>
-              {/* Own element: keeps the headline text addressable apart from the badge. */}
-              <span>{headline ?? t('hero.headline')}</span>
-              {headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
-            </span>
-          </div>
-          <div className={css.hudPills} aria-hidden="true">
-            <span className={css.hudPill}>✦ 星轨记忆同步</span>
-            <span className={css.hudPill}>◈ 工程与代码协作</span>
-            <span className={css.hudPill}>⟐ 跨端通道就绪</span>
-          </div>
-        </div>
-        <div className={css.body}>
-          {/* The composer remains mounted outside this component. */}
+        <div className={css.headline}>
+          <span className={css.emblem} aria-hidden="true">
+            {renderSlot('conversation.hero.brand.mark', { size: 30 }, {
+              fallback: <HoshioriEmblem size={30} />,
+            })}
+          </span>
+          <h1 className={css.heroTitle}>{headline ?? t('hero.headline')}</h1>
         </div>
       </div>
       {children}

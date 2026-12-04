@@ -41,6 +41,7 @@ import type {
 export type {
   BasicCompactionConfig,
   CompactionPolicyConfig,
+  CompactionSummaryStyle,
   ModelCompactPolicyConfig,
   ResolvedCompactSpec,
   ResolvedConfig,
@@ -103,11 +104,13 @@ function conversationTarget(
 }
 
 const thresholdRatioSchema = z.number()
+const maxThresholdTokensSchema = z.number().step(1).min(1)
 const headroomTokensSchema = z.number().step(1).min(0)
 const retainRatioSchema = z.number()
 const retainTokensSchema = z.number().step(1).min(0)
 const summarizationProviderSchema = z.string()
 const summarizationModelSchema = z.string()
+const summaryStyleSchema = z.union([z.const('coding'), z.const('companion')])
 const maxTokensSchema = z.number().step(1).min(1)
 const compactionRetriesSchema = z.number().step(1).min(0)
 const maxOverflowRetriesSchema = z.number().step(1).min(0)
@@ -116,11 +119,13 @@ const modelPolicy: z<ModelCompactPolicyConfig> = z.object({
   provider: z.string().required(),
   model: z.string().required(),
   thresholdRatio: thresholdRatioSchema,
+  maxThresholdTokens: maxThresholdTokensSchema,
   headroomTokens: headroomTokensSchema,
   retainRatio: retainRatioSchema,
   retainTokens: retainTokensSchema,
   summarizationProvider: summarizationProviderSchema,
   summarizationModel: summarizationModelSchema,
+  summaryStyle: summaryStyleSchema,
   maxTokens: maxTokensSchema,
   compactionRetries: compactionRetriesSchema,
   maxOverflowRetries: maxOverflowRetriesSchema,
@@ -139,11 +144,13 @@ export class BasicCompactionEngine extends CompactionEngine {
 
   static Config: z<BasicCompactionConfig> = z.object({
     thresholdRatio: thresholdRatioSchema,
+    maxThresholdTokens: maxThresholdTokensSchema,
     headroomTokens: headroomTokensSchema,
     retainRatio: retainRatioSchema,
     retainTokens: retainTokensSchema,
     summarizationProvider: summarizationProviderSchema,
     summarizationModel: summarizationModelSchema,
+    summaryStyle: summaryStyleSchema,
     maxTokens: maxTokensSchema,
     compactionRetries: compactionRetriesSchema,
     maxOverflowRetries: maxOverflowRetriesSchema,
@@ -152,7 +159,7 @@ export class BasicCompactionEngine extends CompactionEngine {
   })
 
   /** Resolved and validated compaction configuration. */
-  readonly config: ResolvedConfig
+  config: ResolvedConfig
 
   private readonly warnedPressureConfigTargets = new Set<string>()
   private readonly overflowRetries = new WeakMap<Agent, number>()
@@ -163,8 +170,62 @@ export class BasicCompactionEngine extends CompactionEngine {
   constructor(ctx: Context, config: BasicCompactionConfig = {}) {
     super(ctx)
     this.config = resolveConfig(config)
+    const rootCtx = ((ctx as unknown as { root?: Context }).root ?? ctx) as unknown as {
+      get?: (name: string) => unknown
+      on?: (event: string, listener: (patch: Partial<BasicCompactionConfig>) => void) => () => void
+    }
+    const hostPolicySource = rootCtx.get?.('xingyaoMemory') as {
+      getCompactionRuntimePatch?: () => Partial<BasicCompactionConfig> | undefined
+    } | undefined
+    const initialPatch = hostPolicySource?.getCompactionRuntimePatch?.()
+    if (initialPatch !== undefined) {
+      try {
+        this.updateRuntimePolicy(initialPatch)
+      } catch (error) {
+        ctx.logger.warn('Ignoring invalid host compaction policy override: %s', String(error))
+      }
+    }
+    const offPolicy = rootCtx.on?.('xingyao/compaction-policy', (patch) => {
+      try {
+        this.updateRuntimePolicy(patch)
+      } catch (error) {
+        ctx.logger.warn('Ignoring invalid runtime compaction policy update: %s', String(error))
+      }
+    })
+    if (typeof offPolicy === 'function') ctx.effect(() => offPolicy)
     this.answeredRoute = this.ctx.sessionProjections.register(answeredRouteProjectionDefinition)
     if (this.config.auto) this._registerAutomaticCompaction()
+  }
+
+  /**
+   * Apply validated runtime policy overrides (e.g. from Xingyao Space settings)
+   * without restarting the Core process.
+   */
+  updateRuntimePolicy(patch: Partial<BasicCompactionConfig>): ResolvedConfig {
+    const current: BasicCompactionConfig = {
+      thresholdRatio: this.config.thresholdRatio,
+      ...(this.config.maxThresholdTokens === undefined ? {} : { maxThresholdTokens: this.config.maxThresholdTokens }),
+      headroomTokens: this.config.headroomTokens,
+      ...(this.config.retainTokens === undefined
+        ? { retainRatio: this.config.retainRatio }
+        : { retainTokens: this.config.retainTokens }),
+      summarizationProvider: this.config.summarizationProvider,
+      summarizationModel: this.config.summarizationModel,
+      ...(this.config.summaryStyle === undefined ? {} : { summaryStyle: this.config.summaryStyle }),
+      maxTokens: this.config.maxTokens,
+      compactionRetries: this.config.compactionRetries,
+      maxOverflowRetries: this.config.maxOverflowRetries,
+      modelPolicies: this.config.modelPolicies.map(policy => ({ ...policy })),
+      auto: this.config.auto,
+    }
+    const merged: BasicCompactionConfig = { ...current, ...patch }
+    if (patch.retainTokens !== undefined) delete merged.retainRatio
+    if (patch.retainRatio !== undefined) delete merged.retainTokens
+    if (patch.maxThresholdTokens === undefined && 'maxThresholdTokens' in patch) delete merged.maxThresholdTokens
+    if (patch.summaryStyle === undefined && 'summaryStyle' in patch) delete merged.summaryStyle
+    this.config = resolveConfig(merged)
+    this.warnedPressureConfigTargets.clear()
+    return this.config
   }
 
   /** Fail plugin activation when the answered-route projection cannot register. */

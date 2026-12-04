@@ -8,12 +8,19 @@
   background: var(--ho-star-mist-bg, var(--dsw-alias-bg-base));
 }
 
+.headerSeat {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+  z-index: 12;
+}
+
 /* Editorial translucent masthead — unifies the viewport without cutting it in two.
    Hidden on native Electron titlebar windows where OS chrome owns the top edge. */
 .hudTicker {
   grid-column: 1 / -1;
   grid-row: 1;
-  display: flex;
+  display: var(--dsh-frame-hud-display, flex);
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -414,7 +421,7 @@
 }
 
 .frame[data-sidebar-drawer] .mainPanel[data-global-panel] {
-  padding-top: max(0px, calc(48px - var(--dsh-frame-top-clearance, 0px)));
+  padding-top: var(--dsh-frame-panel-padding-top, max(0px, calc(48px - var(--dsh-frame-top-clearance, 0px))));
 }
 
 .frame[data-sidebar-drawer] .sidebarCol {
@@ -503,4 +510,41 @@
 
 .overlayLayer > * {
   pointer-events: auto;
+}
+
+.frame:has([data-xingyao-space]) {
+  --ho-star-mist-bg: var(--dsw-specific-sidebar-fill);
+  --ho-sidebar-wash-bg: transparent;
+  --ho-send-shadow: none;
+  --ho-card-shadow: none;
+  --dsh-frame-hud-display: none;
+  --dsh-frame-panel-padding-top: 0px;
+}
+
+.frame:has([data-hoshiori-shell]) {
+  --ho-sidebar-wash-bg: transparent;
+  --ho-send-shadow: none;
+  --ho-card-shadow: none;
+  --dsh-frame-panel-padding-top: 0px;
+  --ho-star-mist-bg: var(--dsw-alias-bg-base);
+  --ho-orbit-canvas-bg: var(--dsw-alias-bg-base);
+  --ho-chat-emblem-radius: var(--dsw-radius-md);
+}
+
+.frame:has([data-hoshiori-shell='operations']) {
+  --ho-star-mist-bg: var(--ho-operations-window);
+  --dsw-alias-bg-base: var(--ho-operations-canvas);
+  --dsw-alias-bg-layer-1: var(--ho-operations-wash);
+  --dsw-specific-sidebar-fill: var(--ho-operations-sidebar);
+  --ho-cta-dark-bg: var(--ho-operations-action);
+  --ho-cta-dark-hover: var(--ho-operations-action-hover);
+  --ho-header-glass-bg: var(--ho-operations-canvas);
+  --ho-composer-glass-bg: var(--ho-operations-wash);
+  --ho-composer-shadow: 0 0 0 0.5px var(--ho-operations-line);
+  --ho-chat-heading-direction: row;
+  --ho-chat-heading-align: start;
+  --ho-chat-heading-justify: start;
+  --ho-chat-heading-size: 27px;
+  --ho-chat-emblem-radius: var(--dsw-radius-sm);
+  --ho-workspace-purpose: operations;
 }

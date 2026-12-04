@@ -38,6 +38,28 @@ export const sourceRoutes: Readonly<Partial<Record<SourceKind, SourceRoute>>> = 
       return { action: 'send_private_msg', params: { user_id: Number.isSafeInteger(number) ? number : userId } }
     },
   },
+  group: {
+    admission(bot, policy) {
+      if (!policy.enabled || !policy.allowGroupIds.length) return
+      return {
+        id: policy.imSourceId,
+        bot,
+        chats: policy.allowGroupIds.map(group => `group:${group}`),
+        writable: true,
+        store: 'all',
+      }
+    },
+    identity(chat) {
+      if (chat.type !== 'group' || !chat.id.startsWith('group:')) return
+      const groupId = accountId(chat.id.slice('group:'.length))
+      return groupId === undefined ? undefined : { groupId }
+    },
+    destination({ groupId }) {
+      if (groupId === undefined) return
+      const number = Number(groupId)
+      return { action: 'send_group_msg', params: { group_id: Number.isSafeInteger(number) ? number : groupId } }
+    },
+  },
 }
 
 export function imSources(config: OneBotConfig, bot: string): ImSourceConfig[] {

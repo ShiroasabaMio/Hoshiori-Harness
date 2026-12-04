@@ -2,6 +2,8 @@
 
 English | [中文](README.zh.md)
 
+The Windows window opens the full-width Xingyao home in Living Space mode. Both homes lead to conversations and scheduled tasks. The top row provides a return to the home and a mode control across pages. Operations uses the same task catalog, sessions, and subject data while preserving the saved appearance preference. See the [Windows visual system](VISUAL_SYSTEM.md) for layout, palette, and artwork.
+
 Tauri 2 owns the WebView2 window, single instance, tray, desktop notifications and Core lifecycle. Core runs as a separate Node process and starts the existing DSH/Cordis profile. The client renders the existing Hoshiori UI inside the desktop window. The internal profile is still named `web`, so the app reuses `DSH_HOME`, defaults to `~/.hoshiori`, and reads the same profile, sessions and OneBot bindings. Close the main window to leave Core running. Use **退出 Hoshiori** in the tray to stop Core and exit.
 
 <a id="build-and-debug"></a>

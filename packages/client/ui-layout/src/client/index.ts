@@ -105,6 +105,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * `id` is added beside the shipped entries instead of replacing them.
      */
     'shell.overlay': { kind: 'list'; scope: 'root' }
+    /** Optional navigation in the top row of the desktop window. */
+    'shell.header': { kind: 'single'; scope: 'root' }
+    /** Read-only task summary in the Hoshiori Operations home. */
+    'hoshiori.operations.schedule': { kind: 'single'; scope: 'root' }
     /**
      * Window-chrome seat at the frame's top-left, over every main panel.
      * Mounted for narrow drawers and collapsed macOS desktop sidebars. macOS
@@ -215,6 +219,7 @@ export function apply(ctx: ClientContext): void {
         'rightbar': { kind: 'single', scope: 'root' },
         'shell.bottom': { kind: 'single', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
+        'shell.header': { kind: 'single', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
       },
       store,

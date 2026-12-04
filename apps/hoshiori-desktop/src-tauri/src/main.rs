@@ -254,6 +254,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .min_inner_size(640.0, 480.0)
         .incognito(true)
         .drag_and_drop(false)
+        .initialization_script("Object.defineProperty(window, '__HOSHIORI_DESKTOP__', { value: true });")
         .devtools(tauri::is_dev())
         .on_navigation(move |url| {
             if url.scheme() != "http" {

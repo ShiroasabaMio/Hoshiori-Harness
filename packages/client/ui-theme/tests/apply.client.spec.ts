@@ -177,6 +177,19 @@ describe('ui-theme apply', () => {
     expect(events[0]?.fontSizes).toEqual({ text: 15, code: 12, terminal: 14 })
   })
 
+  it('keeps the appearance preference separate from the desktop work scheme', async () => {
+    const { theme, host } = await keyboardTheme()
+    theme.setTheme('light')
+    host.set.mockClear()
+    theme.setPresentationScheme('dark')
+    expect(theme.getTheme()).toMatchObject({
+      preference: 'light', presentationScheme: 'dark', active: { colorScheme: 'dark' },
+    })
+    theme.setPresentationScheme(undefined)
+    expect(theme.getTheme()).toMatchObject({ preference: 'light', active: { colorScheme: 'light' } })
+    expect(host.set).not.toHaveBeenCalled()
+  })
+
   it('continues stepping other font roles when one has reached its own limit', async () => {
     const { theme, keyboard, host } = await keyboardTheme()
     theme.setFontSize('text', 22)

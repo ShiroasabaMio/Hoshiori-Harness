@@ -59,7 +59,7 @@ async function adapter(previous?: SessionsHarness, allowUserIds = peers, receipt
   const socket = connect(port)
   await once(socket, 'open')
   const calls: { action: string; params: { user_id: number; message: Array<{ data: { text: string } }> }; echo: string }[] = []
-  socket.on('message', data => {
+  socket.on('message', (data) => {
     calls.push(JSON.parse(data.toString()))
     if (receipt === 'ok') send(socket, { echo: calls.at(-1)!.echo, status: 'ok', retcode: 0, data: { message_id: 1000 + calls.length } })
     if (receipt === 'failed') send(socket, { echo: calls.at(-1)!.echo, status: 'failed', retcode: 100 })
@@ -92,15 +92,16 @@ describe('OneBot protocol and admission policy', () => {
     const enabled = { ...config, sources: { ...config.sources,
       group: { enabled: true, allowUserIds: ['1001'], allowGroupIds: ['31'], imSourceId: 'qq-groups' } } }
     expect(allowed(enabled, 'group', '1001', '31')).toBe(true)
-    expect(allowed(enabled, 'group', '1002', '31')).toBe(false)
+    expect(allowed(enabled, 'group', '1002', '31')).toBe(true)
+    expect(allowed(enabled, 'group', SELF, '31')).toBe(false)
     expect(allowed(enabled, 'group', '1001', '32')).toBe(false)
   })
 
-  it('rejects unsafe IDs, foreign bot events, self messages and non-text segments', () => {
+  it('rejects unsafe IDs, foreign bot events, self messages and malformed image-only frames', () => {
     const base = event(1)
     for (const frame of [{ ...base, user_id: 2 ** 53 }, { ...base, self_id: 1 }, event(2, SELF),
       { ...base, message_id: null }, { ...base, message: '[CQ:image]' },
-      { ...base, message: [...base.message, { type: 'image' }] }]) {
+      { ...base, message: [{ type: 'image' }] }]) {
       expect(decode(frame, SELF)).toBeUndefined()
     }
     expect(decode(event(-1, '1001', ' <tag> [CQ:example] '), SELF)?.text).toBe(' <tag> [CQ:example] ')
@@ -130,7 +131,7 @@ describe('OneBot reverse WebSocket', () => {
 
   it('accepts reconnects and replaces the previous connection, discarding its queued frames and RPCs', async () => {
     const { port, ws, receive, status } = await transport()
-    const hold = Promise.withResolvers<void>()
+    const hold = Promise.withResolvers<undefined>()
     receive.mockImplementationOnce(() => hold.promise)
     const first = connect(port)
     await once(first, 'open')
@@ -144,7 +145,7 @@ describe('OneBot reverse WebSocket', () => {
       await closed
       await writing
       send(second, event(3))
-    } finally { hold.resolve() }
+    } finally { hold.resolve(undefined) }
     await vi.waitFor(() => expect(receive.mock.calls.map(([frame]) => (frame as { message_id: number }).message_id)).toEqual([1, 3]))
     const disconnected = once(second, 'close')
     second.close()
@@ -275,19 +276,19 @@ describe('OneBot reply ownership and delivery', () => {
     await app.ctx.im.intake.idle()
     const { sessionId } = app.ctx.im.sessions.list()[0]!
     const agent = app.ctx.agents.get(sessionId)!
-    const ended = Promise.withResolvers<void>()
-    app.ctx.on('session/event', (session, e) => { if (session.id === sessionId && e.type === 'turn/end') ended.resolve() })
+    const ended = Promise.withResolvers<undefined>()
+    app.ctx.on('session/event', (session, e) => { if (session.id === sessionId && e.type === 'turn/end') ended.resolve(undefined) })
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Local action' }] }))
     await ended.promise
     expect(app.calls[0]?.params.message).toEqual([{ type: 'text', data: { text: 'final reply' } }])
     expect(app.calls).toHaveLength(1)
   })
 
-  it.each(['max-tokens', 'error', 'aborted', 'empty'] as const)('does not send a %s turn', async kind => {
+  it.each(['max-tokens', 'error', 'aborted', 'empty'] as const)('does not send a %s turn', async (kind) => {
     const app = await adapter()
-    const started = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<undefined>()
     vi.spyOn(app.base.model, 'stream').mockImplementation(async function* ({ signal }) {
-      started.resolve()
+      started.resolve(undefined)
       if (kind === 'error') throw new Error('private provider failure')
       if (kind === 'aborted') {
         await new Promise<void>(resolve => signal?.addEventListener('abort', () => resolve(), { once: true }))
@@ -306,7 +307,7 @@ describe('OneBot reply ownership and delivery', () => {
     expect(app.calls).toHaveLength(0)
   })
 
-  it.each(['failed', 'silent'] as const)('does not replay an outbound attempt when OneBot is %s', async receipt => {
+  it.each(['failed', 'silent'] as const)('does not replay an outbound attempt when OneBot is %s', async (receipt) => {
     const app = await adapter(undefined, peers, receipt)
     send(app.socket, event(10))
     await vi.waitFor(() => expect(app.calls).toHaveLength(1))

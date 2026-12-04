@@ -27,6 +27,8 @@ kind: "package-reference"
 
 用户从设置（「通用」分区）的各行中切换配色方案、字号与字体；在每个已认证浏览器中，这些选择都会跨重启持久化。功能插件在 CSS 中读取 `--dsw-*` token，不自行管理主题状态。Slot 组件通过全局标准 prop `useTheme(selector)` 读取当前快照；本插件先发布该 prop，再提供 `ctx.theme`，组件读取它的插件要 inject `theme`。apply 层读取 `ctx.theme.getTheme()` 与 `theme/change` 事件。明暗分支只判断 `active.colorScheme`，不判断 `preference`（可能为 `system`）或主题 id。`s => s.active` 在主题或令牌覆盖层变化时改变；存在覆盖层时，字体变化也会产生新对象。
 
+Hoshiori 工作模式为窗口临时应用深色呈现方案。其他模式继续使用已保存的配色与字体设置。
+
 ### 外观与字号
 
 窄屏浏览器设置中，字号标签使用较小的间距。视口宽度不超过 767 CSS px 时（包括窄桌面窗口），字体输入行按标题、说明、输入框纵向排列，输入框占满可用宽度；字号步进器保持在标签右侧。更宽的视口保留字体输入行的横向排列。Windows 和 macOS 桌面窗口的字号标签保留标准间距。主指针精度较低的设备上，字体输入框使用 16 px 文字。

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import clsx from 'clsx'
 import { IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   XingyaoChannel,
   XingyaoRelation,
@@ -9,8 +10,9 @@ import type {
 } from './xingyao-api.ts'
 import channelCss from '../channels/CommunicationChannels.module.css'
 import css from './XingyaoSpace.module.css'
+import type { SettingsKey } from '../locales.ts'
 
-export interface RelationsPanelProps {
+export interface RelationsPanelProps extends PropsLocale<'settings'> {
   relations: readonly XingyaoRelation[]
   onebotFriends: readonly string[]
   onebotSelfId: string | null
@@ -24,11 +26,11 @@ const ROLE_LABELS: Record<XingyaoRole, string> = {
   guest: '访客 (guest)',
 }
 
-const CHANNEL_LABELS: Record<XingyaoChannel, string> = {
-  web: 'WebUI',
-  onebot11: 'QQ (OneBot 11)',
-  schedule: '定时任务',
-  internal: '内部触发',
+const CHANNEL_LABELS: Record<XingyaoChannel, SettingsKey> = {
+  web: 'space.channelLocal',
+  onebot11: 'space.channelQQ',
+  schedule: 'space.channelSchedule',
+  internal: 'space.channelInternal',
 }
 
 /**
@@ -36,6 +38,7 @@ const CHANNEL_LABELS: Record<XingyaoChannel, string> = {
  * Groups bindings by `relationId` and supports binding OneBot friends into unified identities.
  */
 export function RelationsPanel({
+  t,
   relations,
   onebotFriends,
   onebotSelfId,
@@ -82,14 +85,14 @@ export function RelationsPanel({
   }
 
   return (
-    <div className={channelCss.section} style={{ padding: 0 }}>
+    <div className={css.relationsWorkspace}>
       {/* Grouped Relations */}
-      <section className={channelCss.card} aria-label="已绑定的跨渠道关系">
+      <section className={clsx(channelCss.card, css.relationsSection)} aria-label="已绑定的跨渠道关系">
         <div className={channelCss.cardHeader}>
           <div className={channelCss.cardTitleGroup}>
             <h3 className={channelCss.cardTitle}>跨渠道统一关系（共 {relations.length} 条绑定）</h3>
             <p className={channelCss.cardDescription}>
-              将同一人在 WebUI、QQ 等不同渠道的身份关联至同一 `relationId`，让星瑶认出“同一个人”。
+              {t('space.relationGuide')}
             </p>
           </div>
         </div>
@@ -123,7 +126,7 @@ export function RelationsPanel({
                   <div className={channelCss.cardTitleGroup}>
                     <span className={channelCss.toggleTitle}>
                       <span>{item.displayName}</span>
-                      <span className={clsx(channelCss.badge, channelCss.badgeIdle)}>{CHANNEL_LABELS[item.channel]}</span>
+                      <span className={clsx(channelCss.badge, channelCss.badgeIdle)}>{t(CHANNEL_LABELS[item.channel])}</span>
                     </span>
                     <span className={clsx(channelCss.fieldHint, channelCss.mono)}>
                       account: {item.accountId} · user: {item.externalUserId}
@@ -143,7 +146,7 @@ export function RelationsPanel({
       </section>
 
       {/* Bind / Update Relation Form */}
-      <section className={channelCss.card} aria-label="新增或更新跨渠道关系绑定">
+      <section className={clsx(channelCss.card, css.relationsSection)} aria-label="新增或更新跨渠道关系绑定">
         <div className={channelCss.cardHeader}>
           <div className={channelCss.cardTitleGroup}>
             <h3 className={channelCss.cardTitle}>新增 / 更新身份绑定</h3>
@@ -194,10 +197,10 @@ export function RelationsPanel({
               disabled={saving}
               onChange={(event) => { setChannel(event.target.value as XingyaoChannel) }}
             >
-              <option value="onebot11">QQ (OneBot 11)</option>
-              <option value="web">WebUI</option>
-              <option value="schedule">定时任务</option>
-              <option value="internal">内部触发</option>
+              <option value="onebot11">{t(CHANNEL_LABELS.onebot11)}</option>
+              <option value="web">{t(CHANNEL_LABELS.web)}</option>
+              <option value="schedule">{t(CHANNEL_LABELS.schedule)}</option>
+              <option value="internal">{t(CHANNEL_LABELS.internal)}</option>
             </select>
           </div>
 
@@ -223,7 +226,7 @@ export function RelationsPanel({
               type="text"
               className={clsx(channelCss.input, channelCss.mono)}
               value={accountId}
-              placeholder="例如 1046619504 或 local"
+              placeholder={t('space.relationAccountHint')}
               disabled={saving}
               onChange={(event) => { setAccountId(event.target.value) }}
             />
@@ -236,7 +239,7 @@ export function RelationsPanel({
               type="text"
               className={clsx(channelCss.input, channelCss.mono)}
               value={externalUserId}
-              placeholder="例如 1718128168 或 owner"
+              placeholder={t('space.relationUserHint')}
               disabled={saving}
               onChange={(event) => { setExternalUserId(event.target.value) }}
             />
@@ -262,7 +265,7 @@ export function RelationsPanel({
               type="text"
               className={channelCss.input}
               value={displayName}
-              placeholder="例如 浅羽"
+              placeholder={t('space.relationNameHint')}
               disabled={saving}
               onChange={(event) => { setDisplayName(event.target.value) }}
             />

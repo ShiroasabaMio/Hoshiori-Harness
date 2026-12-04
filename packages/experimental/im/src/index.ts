@@ -280,7 +280,7 @@ export class ImService extends Service implements ImApi {
     }))
     return scoped.effect(() => {
       const ids = new Set(this.activeSources().filter(source => source.bot !== bot).map(source => source.id))
-      if (!bot.trim() || this.ownedSources.has(bot) || snapshot.some(rule => {
+      if (!bot.trim() || this.ownedSources.has(bot) || snapshot.some((rule) => {
         if (rule.bot !== bot || !rule.id.trim() || ids.has(rule.id)) return true
         ids.add(rule.id)
         return false

@@ -107,7 +107,7 @@ function makeSnowLuma(): SnowLumaSnippet {
 function makeMockApi(view: ConfigView = makeConfigView()): OneBotApiClient {
   return {
     getConfig: vi.fn(async () => ({ ok: true as const, data: view })),
-    saveConfig: vi.fn(async (payload) => ({
+    saveConfig: vi.fn(async payload => ({
       ok: true as const,
       data: {
         ...view,
@@ -239,7 +239,14 @@ describe('CommunicationChannelsSection', () => {
 
   it('shows explicit deny-all warning when friend whitelist is empty and supports adding/removing friends', async () => {
     const api = makeMockApi(makeConfigView({
-      config: makeConfig({ accessControl: { allowUserIds: [], privateMessageEnabled: true, groupMessageEnabled: false, groupTemporaryMessageEnabled: false } }),
+      config: makeConfig({
+        accessControl: {
+          allowUserIds: [],
+          privateMessageEnabled: true,
+          groupMessageEnabled: false,
+          groupTemporaryMessageEnabled: false,
+        },
+      }),
     }))
     render(<CommunicationChannelsSection {...slotBaseProps} api={api} pollIntervalMs={0} />)
 

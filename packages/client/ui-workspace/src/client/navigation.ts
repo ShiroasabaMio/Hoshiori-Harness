@@ -177,6 +177,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   )
   private mainReference: SessionReference | undefined
   private readonly recentViews: RecentSessionViews
+  private readonly desktopRestoration = '__HOSHIORI_DESKTOP__' in globalThis ? new AbortController() : undefined
   private restorationNavigation: AbortSignal | undefined
 
   /**
@@ -300,6 +301,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   openSession(target: SessionTarget): void {
+    this.desktopRestoration?.abort()
     this.replaceMain(target, this.lifetime.signal, 'reveal')
   }
 
@@ -316,6 +318,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     beforeOpen: ((sessionId: SessionId) => void) | undefined,
     reuse: Pick<StartSessionOptions, 'agentPreset'>,
   ): Promise<void> {
+    this.desktopRestoration?.abort()
     const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
     let sessionId: SessionId
     try {
@@ -462,7 +465,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const reconcile = (): void => {
       if (this.lifetime.signal.aborted) return
       if (this.clearArchivedCurrent()) return
-      if (initial !== 'waiting' || this.restorationNavigation?.aborted === true) return
+      if (initial !== 'waiting' || this.restorationNavigation?.aborted === true
+        || this.desktopRestoration?.signal.aborted === true) return
       const workspace = this.workspaces.list.getSnapshot()
       const sessions = this.sessions.list.getSnapshot()
       if (workspace.phase !== 'ready' || sessions.phase !== 'ready') return
@@ -504,15 +508,19 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       this.replaceMain(summary.id, this.lifetime.signal, 'preserve')
       return
     }
-    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    const restoration = this.desktopRestoration?.signal ?? this.ctx.layout.beginNavigation()
+    const navigation = AbortSignal.any([restoration, this.lifetime.signal])
     this.restorationNavigation = navigation
     let sessionId: SessionId | undefined
     if (summary !== undefined && workspace !== undefined && summary.cwd === workspace.path
       && !workspaces.archivedSessionIds.includes(summary.id)) {
       sessionId = await this.restoreBlank(workspace.workspaceId, summary.id)
     }
-    let target = workspace?.workspaceId ?? recentWorkspace(workspaces.items, sessions.byId)
-    if (target === undefined && workspaces.items.length === 0 && sessions.ids.length === 0) {
+    let target = workspace?.workspaceId
+      ?? recentWorkspace(workspaces.items, sessions.byId)
+      ?? (this.desktopRestoration !== undefined ? workspaces.items[0]?.workspaceId : undefined)
+    if (target === undefined && workspaces.items.length === 0
+      && (this.desktopRestoration !== undefined || sessions.ids.length === 0)) {
       const prepared = await this.initializeDefaultWorkspace(navigation)
       if (navigation.aborted) return
       target = prepared?.workspaceId
@@ -542,6 +550,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   private clearMain(): void {
+    this.desktopRestoration?.abort()
     const previous = this.mainReference
     this.mainReference = undefined
     this.selection.set({})

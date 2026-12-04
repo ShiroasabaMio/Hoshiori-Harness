@@ -40,7 +40,7 @@ async function environment(previous?: SessionsHarness, bootstrap = plugin.Config
     cwd: base.root, home: base.root, startedBundles: [], overlayPaths: [], telemetryDisabledEnv: undefined })
   const credentialsPath = join(base.root, '.credentials.yaml')
   await ctx.plugin(LocalCredentialProvider, { path: credentialsPath, watch: false })
-  await ctx.plugin(owner => { new ConnectionAuthentication(owner); new HostConnectionService(owner, []) })
+  await ctx.plugin((owner) => { new ConnectionAuthentication(owner); new HostConnectionService(owner, []) })
   ctx.provide('agentPresets', { list: async () => [{ id: 'test-qq' }, { id: 'broken', broken: 'do not expose detail' }],
     mount: () => Promise.resolve() } as never)
   vi.spyOn(ctx.llm, 'listModels').mockResolvedValue([{ id: 'mock', name: 'Mock', provider: 'mock' }])
@@ -112,10 +112,10 @@ describe('OneBot settings over the DSH owner API', () => {
       .toMatchObject({ status: 400, value: { error: { field: 'connection.port' } } })
     expect(await app.call('config', { expectedRevision: 0, config: { ...config, agentBinding: { ...config.agentBinding, workingDirectory: 'relative' } }, token: SECRET }))
       .toMatchObject({ status: 400, value: { error: { code: 'INVALID_WORKING_DIRECTORY' } } })
-    for (const source of ['groupMessageEnabled', 'groupTemporaryMessageEnabled']) {
-      expect(await app.call('validate', { config: { ...config, accessControl: { ...config.accessControl, [source]: true } } }))
-        .toMatchObject({ status: 422, value: { error: { code: 'UNSUPPORTED_SOURCE' } } })
-    }
+    expect(await app.call('validate', { config: { ...config, accessControl: { ...config.accessControl, groupMessageEnabled: true } } }))
+      .toMatchObject({ status: 200, value: { ok: true, data: { valid: true } } })
+    expect(await app.call('validate', { config: { ...config, accessControl: { ...config.accessControl, groupTemporaryMessageEnabled: true } } }))
+      .toMatchObject({ status: 422, value: { error: { code: 'UNSUPPORTED_SOURCE' } } })
     const unchanged = (await app.call('config')).value.data
     expect(unchanged.revision).toBe(0)
     expect(unchanged.authentication.token.source).not.toBe('managed')

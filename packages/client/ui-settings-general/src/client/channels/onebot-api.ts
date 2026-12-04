@@ -14,8 +14,49 @@ export interface OneBotConnectionConfig {
   selfId: string | null
 }
 
+export type OneBotGroupReplyMode = 'mention_only' | 'quiet' | 'active'
+
+export interface OneBotRhythmConfig {
+  bubbleSplitEnabled: boolean
+  bubbleMaxCount: number
+  bubbleDelayMs: number
+  privateBatchWindowMs: number
+  privateBatchMaxMs: number
+  privateToolsEnabled?: boolean
+  visionEnabled: boolean
+  groupReplyMode: OneBotGroupReplyMode
+  groupWakeNames: string[]
+  groupReplyCooldownSec: number
+  groupDailyReplyLimit: number
+  groupQuoteReplyEnabled?: boolean
+  botGuardEnabled?: boolean
+  botAccountIds?: string[]
+  groupJudgeProvider?: string
+  groupJudgeModel?: string
+}
+
+export const DEFAULT_ONEBOT_RHYTHM: OneBotRhythmConfig = {
+  bubbleSplitEnabled: true,
+  bubbleMaxCount: 3,
+  bubbleDelayMs: 400,
+  privateBatchWindowMs: 1200,
+  privateBatchMaxMs: 3000,
+  privateToolsEnabled: false,
+  visionEnabled: true,
+  groupReplyMode: 'mention_only',
+  groupWakeNames: ['星瑶', '小星瑶', 'xingyao'],
+  groupReplyCooldownSec: 60,
+  groupDailyReplyLimit: 30,
+  groupQuoteReplyEnabled: true,
+  botGuardEnabled: true,
+  botAccountIds: [],
+  groupJudgeProvider: '',
+  groupJudgeModel: '',
+}
+
 export interface OneBotAccessControlConfig {
   allowUserIds: string[]
+  allowGroupIds?: string[]
   privateMessageEnabled: boolean
   groupMessageEnabled: boolean
   groupTemporaryMessageEnabled: boolean
@@ -33,6 +74,7 @@ export interface OneBotConfig {
   connection: OneBotConnectionConfig
   accessControl: OneBotAccessControlConfig
   agentBinding: OneBotAgentBindingConfig
+  rhythm?: OneBotRhythmConfig
 }
 
 export type TokenSource = 'unset' | 'legacy' | 'managed'
@@ -180,6 +222,7 @@ export interface OneBotApiClient {
   getConfig(): Promise<OneBotApiResult<ConfigView>>
   saveConfig(payload: SaveConfigPayload): Promise<OneBotApiResult<ConfigView>>
   getStatus(): Promise<OneBotApiResult<RuntimeStatus>>
+  toggleEnabled?: (enabled: boolean) => Promise<OneBotApiResult<ConfigView>>
   getFriends(): Promise<OneBotApiResult<FriendsView>>
   mutateFriend(payload: MutateFriendPayload): Promise<OneBotApiResult<FriendsView>>
   getProfiles(): Promise<OneBotApiResult<ProfilesView>>
@@ -387,8 +430,12 @@ export function createOneBotApiClient(fetchImpl: typeof fetch = globalThis.fetch
       })
     },
     getStatus: () => requestJson<RuntimeStatus>(fetchImpl, '/status', { method: 'GET' }),
+    toggleEnabled: enabled => requestJson<ConfigView>(fetchImpl, '/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    }),
     getFriends: () => requestJson<FriendsView>(fetchImpl, '/friends', { method: 'GET' }),
-    mutateFriend: (payload) => requestJson<FriendsView>(fetchImpl, '/friends', {
+    mutateFriend: payload => requestJson<FriendsView>(fetchImpl, '/friends', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -400,7 +447,7 @@ export function createOneBotApiClient(fetchImpl: typeof fetch = globalThis.fetch
         : ''
       return requestJson<ModelsView>(fetchImpl, `/models${query}`, { method: 'GET' })
     },
-    validateWorkingDirectory: (workingDirectory) => requestJson<{ valid: true }>(fetchImpl, '/working-directory', {
+    validateWorkingDirectory: workingDirectory => requestJson<{ valid: true }>(fetchImpl, '/working-directory', {
       method: 'POST',
       body: JSON.stringify({ workingDirectory }),
     }),

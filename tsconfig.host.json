@@ -338,6 +338,7 @@
     "scripts/client-bundle-purity.spec.ts"
   ],
   "references": [
+    { "path": "./packages/experimental/hoshiori-memes" },
     { "path": "./packages/experimental/hoshiori-onebot" },
     { "path": "./packages/experimental/xingyao-core" },
     { "path": "./packages/experimental/xingyao-memory" },

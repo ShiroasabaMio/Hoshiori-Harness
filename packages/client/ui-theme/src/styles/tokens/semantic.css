@@ -5,6 +5,37 @@
  * and celestial atmosphere materials.
  * ========================================================================== */
 
+:root {
+  /* Hoshiori workspace modes retain their material hierarchy across views. */
+  --ho-living-canvas: #f1f2fa;
+  --ho-living-ink: #20233c;
+  --ho-living-muted: #50536b;
+  --ho-living-accent: #474eac;
+  --ho-living-line: #d4d7ea;
+  --ho-living-wash: #e5e6f5;
+  --ho-living-selection: #fafaff;
+  --ho-living-good: #27806c;
+  --ho-living-error: #aa3756;
+  --ho-operations-canvas: #171922;
+  --ho-operations-ink: #f0effa;
+  --ho-operations-muted: #b1b5ca;
+  --ho-operations-accent: #c9bcf9;
+  --ho-operations-line: #393d52;
+  --ho-operations-wash: #26293a;
+  --ho-operations-selection: #3c3a57;
+  --ho-operations-good: #9ae2c0;
+  --ho-operations-error: #f1a6b7;
+  --ho-living-action-ink: #fff;
+  --ho-living-action-hover: #283e9c;
+  --ho-living-art-field: #e0e4fa;
+  --ho-living-art-shadow: #d3daf6;
+  --ho-living-art-line: #a7b4ec;
+  --ho-operations-window: #191b25;
+  --ho-operations-sidebar: #1e202c;
+  --ho-operations-action: #424066;
+  --ho-operations-action-hover: #514d7d;
+}
+
 body {
   /* --- Surfaces & Backgrounds (Starlight Day) --- */
   --ho-bg-canvas: var(--ho-color-slate-50);

@@ -12,10 +12,15 @@ declare module '@deepseek-ai/dsh-llm/types' {
 
 import type { LlmCallConfig } from '@deepseek-ai/dsh-llm'
 
+/** Summary prompt and checkpoint framing style. */
+export type CompactionSummaryStyle = 'coding' | 'companion'
+
 /** Policy fields shared by the default policy and exact model overrides. */
 export interface CompactionPolicyConfig {
   /** Window fraction for pressure; capped at context window minus reserved output and `headroomTokens`. Defaults to `0.8`. */
   thresholdRatio?: number
+  /** Optional absolute ceiling for `thresholdTokens`, useful for ultra-large context windows (e.g. 1M). */
+  maxThresholdTokens?: number
   /** Additional pressure headroom beyond the routed output reservation. Non-negative integer; defaults to `65536`. */
   headroomTokens?: number
   /** Recent context retained as a fraction of context window minus reserved output tokens. Defaults to `0.16`. */
@@ -26,6 +31,8 @@ export interface CompactionPolicyConfig {
   summarizationProvider?: string
   /** Summary model; set together with `summarizationProvider`, or inherit the conversation target. */
   summarizationModel?: string
+  /** Summary prompt style: `'coding'` (default engineering handoff) or `'companion'` (warm conversational memory recap). */
+  summaryStyle?: CompactionSummaryStyle
   /** Provider generation cap for summarization. Defaults to the resolved `headroomTokens`; an explicit cap must be positive. */
   maxTokens?: number
   /** Extra attempts after the first compaction when pressure remains above threshold. Defaults to `1`. */
@@ -58,9 +65,11 @@ export type ResolvedRetention =
 /** Validated policy fields shared before and after exact-target matching. */
 interface ResolvedPolicyFields {
   readonly thresholdRatio: number
+  readonly maxThresholdTokens?: number
   readonly headroomTokens: number
   readonly summarizationProvider: string
   readonly summarizationModel: string
+  readonly summaryStyle?: CompactionSummaryStyle
   readonly maxTokens: number
   readonly compactionRetries: number
   readonly maxOverflowRetries: number

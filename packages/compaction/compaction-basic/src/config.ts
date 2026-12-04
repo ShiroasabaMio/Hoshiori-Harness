@@ -25,11 +25,13 @@ const DEFAULT_RETAIN_RATIO = 0.16
 /** Fields shared by top-level defaults and exact-target overrides. */
 const POLICY_CONFIG_KEYS = [
   'thresholdRatio',
+  'maxThresholdTokens',
   'headroomTokens',
   'retainRatio',
   'retainTokens',
   'summarizationProvider',
   'summarizationModel',
+  'summaryStyle',
   'maxTokens',
   'compactionRetries',
   'maxOverflowRetries',
@@ -97,10 +99,12 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
 
   return deepFreeze({
     thresholdRatio,
+    ...(config.maxThresholdTokens === undefined ? {} : { maxThresholdTokens: config.maxThresholdTokens }),
     headroomTokens,
     ...retention,
     summarizationProvider: config.summarizationProvider ?? '',
     summarizationModel: config.summarizationModel ?? '',
+    ...(config.summaryStyle === undefined ? {} : { summaryStyle: config.summaryStyle }),
     maxTokens,
     compactionRetries: config.compactionRetries ?? 1,
     maxOverflowRetries: config.maxOverflowRetries ?? 1,
@@ -125,13 +129,17 @@ export function resolveTargetPolicy(
   const inheritedRetention: ResolvedRetention = config.retainTokens === undefined
     ? { retainRatio: config.retainRatio }
     : { retainTokens: config.retainTokens }
+  const maxThresholdTokens = override?.maxThresholdTokens ?? config.maxThresholdTokens
+  const summaryStyle = override?.summaryStyle ?? config.summaryStyle
   return deepFreeze({
     target: { provider: target.provider, model: target.model },
     thresholdRatio: override?.thresholdRatio ?? config.thresholdRatio,
+    ...(maxThresholdTokens === undefined ? {} : { maxThresholdTokens }),
     headroomTokens: override?.headroomTokens ?? config.headroomTokens,
     ...resolveRetention(override ?? {}, inheritedRetention),
     summarizationProvider: override?.summarizationProvider ?? config.summarizationProvider,
     summarizationModel: override?.summarizationModel ?? config.summarizationModel,
+    ...(summaryStyle === undefined ? {} : { summaryStyle }),
     maxTokens: override?.maxTokens ?? config.maxTokens,
     compactionRetries: override?.compactionRetries ?? config.compactionRetries,
     maxOverflowRetries: override?.maxOverflowRetries ?? config.maxOverflowRetries,
@@ -191,9 +199,15 @@ export function resolveCompactSpec(
   const thresholdTokens = Math.floor(Math.min(
     contextWindow * policy.thresholdRatio,
     pressureBudgetTokens,
+    policy.maxThresholdTokens ?? Number.POSITIVE_INFINITY,
   ))
   const retainTokens = policy.retainTokens === undefined
-    ? Math.floor(messageBudgetTokens * policy.retainRatio)
+    ? policy.maxThresholdTokens === undefined
+      ? Math.floor(messageBudgetTokens * policy.retainRatio)
+      : Math.min(
+        Math.floor(messageBudgetTokens * policy.retainRatio),
+        Math.floor((thresholdTokens * policy.retainRatio) / policy.thresholdRatio),
+      )
     : policy.retainTokens
   if (retainTokens >= thresholdTokens) {
     throw new TargetPressureConfigError(
@@ -206,10 +220,12 @@ export function resolveCompactSpec(
     target: { ...policy.target },
     contextWindow,
     thresholdRatio: policy.thresholdRatio,
+    ...(policy.maxThresholdTokens === undefined ? {} : { maxThresholdTokens: policy.maxThresholdTokens }),
     thresholdTokens,
     retainTokens,
     summarizationProvider: policy.summarizationProvider,
     summarizationModel: policy.summarizationModel,
+    ...(policy.summaryStyle === undefined ? {} : { summaryStyle: policy.summaryStyle }),
     maxTokens: policy.maxTokens,
     compactionRetries: policy.compactionRetries,
     maxOverflowRetries: policy.maxOverflowRetries,
@@ -279,18 +295,26 @@ function validatePolicy(
   name: string,
 ): void {
   const thresholdRatio = config.thresholdRatio
+  const maxThresholdTokens = config.maxThresholdTokens
   const headroomTokens = config.headroomTokens
   const retainRatio = config.retainRatio
   const retainTokens = config.retainTokens
+  const summaryStyle = config.summaryStyle
   const maxTokens = config.maxTokens
   const compactionRetries = config.compactionRetries
   const maxOverflowRetries = config.maxOverflowRetries
   if (thresholdRatio !== undefined) assertRatio(`${name}.thresholdRatio`, thresholdRatio)
+  if (maxThresholdTokens !== undefined) {
+    assertPositiveInteger(`${name}.maxThresholdTokens`, maxThresholdTokens)
+  }
   if (headroomTokens !== undefined) assertNonNegativeInteger(`${name}.headroomTokens`, headroomTokens)
   if (retainRatio !== undefined) assertRatio(`${name}.retainRatio`, retainRatio)
   if (retainTokens !== undefined) assertNonNegativeInteger(`${name}.retainTokens`, retainTokens)
   if (retainRatio !== undefined && retainTokens !== undefined) {
     throw new Error(`${name}: retainRatio and retainTokens are mutually exclusive`)
+  }
+  if (summaryStyle !== undefined && summaryStyle !== 'coding' && summaryStyle !== 'companion') {
+    throw new Error(`${name}.summaryStyle (${JSON.stringify(summaryStyle)}) must be "coding" or "companion"`)
   }
   if (maxTokens !== undefined) assertPositiveInteger(`${name}.maxTokens`, maxTokens)
   if (compactionRetries !== undefined) {

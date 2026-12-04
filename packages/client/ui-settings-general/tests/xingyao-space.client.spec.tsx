@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { XingyaoSpacePage } from '../src/client/xingyao/XingyaoSpacePage.tsx'
+import { zh, type SettingsKey } from '../src/client/locales.ts'
+import { createSpaceStore } from '../src/client/xingyao/space-store.ts'
 import type { XingyaoApiClient, XingyaoIdentity, XingyaoMemory, XingyaoRelation } from '../src/client/xingyao/xingyao-api.ts'
 import type { OneBotApiClient } from '../src/client/channels/onebot-api.ts'
 
@@ -68,7 +72,6 @@ function makeMockXingyaoApi(): XingyaoApiClient {
     getStatus: vi.fn(async () => ({
       ok: true as const,
       data: {
-        subjectId: 'xingyao',
         identityRevision: SAMPLE_IDENTITY.revision,
         relationCount: relations.length,
         modules: ['memory'],
@@ -146,33 +149,51 @@ function makeMockOneBotApi(): OneBotApiClient {
 }
 
 describe('XingyaoSpacePage', () => {
-  it('loads subject overview, edits identity, manages memories, and binds relations', async () => {
+  it('changes layouts while retaining access to the same profile, memory, relationships and Core status', async () => {
     const xingyaoApi = makeMockXingyaoApi()
     const onebotApi = makeMockOneBotApi()
     const returnToChat = vi.fn()
+    const openSchedules = vi.fn()
+    const store = createSpaceStore().create()
+    const schedules = createSnapshotStore(true)
 
     const props = {
-      t: (k: string) => k,
+      t: (key: SettingsKey, params: Record<string, unknown> = {}) => Object.entries(params)
+        .reduce((label, [name, value]) => label.replaceAll(`{${name}}`, String(value)), zh[key]),
       returnToChat,
+      desktop: false,
+      useSessions: (select: (state: { byId: object }) => unknown) => select({ byId: {} }),
+      renderSlot: (_name: string, _owner: object, opts?: { fallback?: React.ReactNode }) => opts?.fallback ?? null,
+      openSchedules,
+      useScheduleAvailable: bindSnapshotSelector(schedules),
+      useStore: bindSnapshotSelector(store),
+      actions: store.actions,
       xingyaoApi,
       onebotApi,
     } as unknown as Parameters<typeof XingyaoSpacePage>[0]
 
     render(<XingyaoSpacePage {...props} />)
 
-    // 1. Overview renders online state, revision, OneBot status, and mounted module
-    await waitFor(() => {
-      expect(screen.getByText('主体在线')).toBeTruthy()
-      expect(screen.getByText('人格 r3')).toBeTruthy()
-      expect(screen.getByText('已连接')).toBeTruthy()
-    })
+    await screen.findByText('Core 已连接')
+    expect(screen.getByRole('heading', { level: 1, name: '星瑶' })).toBeTruthy()
+
+    // E2: Staged loading — home screen becomes ready without pre-fetching memories/relations
+    expect(xingyaoApi.listMemories).not.toHaveBeenCalled()
+    expect(xingyaoApi.listRelations).not.toHaveBeenCalled()
 
     // Return to chat button triggers callback
-    fireEvent.click(screen.getByRole('button', { name: '进入与星瑶对话' }))
+    fireEvent.click(screen.getByRole('button', { name: '与星瑶对话' }))
     expect(returnToChat).toHaveBeenCalledTimes(1)
 
+    fireEvent.click(screen.getByRole('button', { name: '工作模式' }))
+    expect(screen.getByRole('heading', { level: 1, name: '认知控制台' })).toBeTruthy()
+    expect(screen.getByText('r3')).toBeTruthy()
+    expect(screen.getByText('已连接')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /任务调度/ }))
+    expect(openSchedules).toHaveBeenCalledTimes(1)
+
     // 2. Identity tab: update name and save
-    fireEvent.click(screen.getByRole('tab', { name: '人格身份' }))
+    fireEvent.click(screen.getByRole('button', { name: '主体档案' }))
     const nameInput = screen.getByLabelText(/主体名称/) as HTMLInputElement
     fireEvent.change(nameInput, { target: { value: '星瑶 · Hoshiori' } })
     fireEvent.click(screen.getByRole('button', { name: '保存人格配置' }))
@@ -182,9 +203,9 @@ describe('XingyaoSpacePage', () => {
       expect(screen.getAllByText(/版本 r4/).length).toBeGreaterThan(0)
     })
 
-    // 3. Memory tab: shows Obsidian synced entry and creates a new memory
-    fireEvent.click(screen.getByRole('tab', { name: /记忆库/ }))
-    expect(screen.getByText('Obsidian 同步')).toBeTruthy()
+    // 3. Memory tab: lazy-loads Obsidian synced entry and creates a new memory
+    fireEvent.click(screen.getByRole('button', { name: '记忆库' }))
+    expect(await screen.findByText('Obsidian 同步')).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('记忆内容'), { target: { value: '偏好星昼浅紫与星夜深紫双主题。' } })
     fireEvent.click(screen.getByRole('button', { name: '保存记忆' }))
@@ -194,13 +215,14 @@ describe('XingyaoSpacePage', () => {
     })
 
     // 4. Relations tab: groups owner-primary bindings and binds a new friend
-    fireEvent.click(screen.getByRole('tab', { name: /关系/ }))
-    expect(screen.getByText('owner-primary')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '关系' }))
+    expect(await screen.findByText('owner-primary')).toBeTruthy()
     expect(screen.getByText('浅羽 (QQ)')).toBeTruthy()
 
-    // 5. Modules tab: shows mounted memory and planned Phase 2/3 modules
-    fireEvent.click(screen.getByRole('tab', { name: '认知模块' }))
-    expect(screen.getByText(/情绪状态/)).toBeTruthy()
-    expect(screen.getByText(/知识图谱/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '认知模块' }))
+    expect(screen.getByText('memory')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '陪伴模式' }))
+    fireEvent.click(screen.getByRole('button', { name: '概览' }))
+    expect(screen.getByRole('heading', { level: 1, name: '星瑶 · Hoshiori' })).toBeTruthy()
   })
 })

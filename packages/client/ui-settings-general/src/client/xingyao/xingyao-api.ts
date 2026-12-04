@@ -11,7 +11,6 @@ export type MemoryScope = 'global' | 'owner' | 'relation'
 export type MemorySourceChannel = XingyaoChannel | 'manual'
 
 export interface XingyaoStatus {
-  subjectId: string
   identityRevision: number
   relationCount: number
   modules: string[]
@@ -36,6 +35,140 @@ export interface XingyaoIdentityInput {
   guardrails: string
 }
 
+export interface XingyaoPersonaPreset {
+  id: string
+  title: string
+  description: string
+  systemPrompt: string
+  identity: XingyaoIdentityInput
+  updatedAt: number
+}
+
+export interface XingyaoPersonaLibrary {
+  activePresetId: string
+  presets: XingyaoPersonaPreset[]
+  effectiveSystemPrompt: string
+}
+
+export interface XingyaoPersonaSaveInput {
+  id?: string | undefined
+  title: string
+  description: string
+  systemPrompt: string
+  identity: XingyaoIdentityInput
+}
+
+export type XingyaoSessionRouteScope =
+  | 'desktop_default'
+  | 'qq_friend_default'
+  | 'qq_group_default'
+  | 'qq_friend'
+  | 'qq_group'
+  | 'session'
+
+export interface XingyaoSessionOverrideRule {
+  id: string
+  scope: XingyaoSessionRouteScope
+  targetId: string
+  label: string
+  enabled: boolean
+  personaId: string | null
+  provider: string | null
+  model: string | null
+  updatedAt: number
+}
+
+export interface XingyaoSessionRouteSaveInput {
+  id?: string | undefined
+  scope: XingyaoSessionRouteScope
+  targetId: string
+  label: string
+  enabled: boolean
+  personaId: string | null
+  provider: string | null
+  model: string | null
+}
+
+export interface XingyaoSessionRoutesView {
+  rules: XingyaoSessionOverrideRule[]
+}
+
+export type XingyaoLogLevel = 'debug' | 'info' | 'warn' | 'error'
+
+export interface XingyaoRuntimeLogEntry {
+  id: number
+  time: number
+  level: XingyaoLogLevel
+  source: string
+  text: string
+}
+
+export interface XingyaoRuntimeLogsView {
+  entries: XingyaoRuntimeLogEntry[]
+  total: number
+  sources: string[]
+  levelCounts: Record<XingyaoLogLevel, number>
+}
+
+export interface XingyaoTelemetryCallRecord {
+  id: number
+  time: number
+  sessionId: string
+  channel: 'desktop' | 'qq_friend' | 'qq_group'
+  provider: string
+  model: string
+  latencyMs: number
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  totalTokens: number
+}
+
+export interface XingyaoTelemetryModelSummary {
+  provider: string
+  model: string
+  callCount: number
+  avgLatencyMs: number
+  minLatencyMs: number
+  maxLatencyMs: number
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  totalTokens: number
+  lastCallAt: number
+}
+
+export interface XingyaoTelemetryView {
+  totals: {
+    callCount: number
+    avgLatencyMs: number
+    inputTokens: number
+    outputTokens: number
+    cacheReadTokens: number
+    totalTokens: number
+  }
+  byModel: XingyaoTelemetryModelSummary[]
+  recentCalls: XingyaoTelemetryCallRecord[]
+}
+
+export interface XingyaoApiPingTarget {
+  provider: string
+  model: string
+}
+
+export interface XingyaoApiPingResult {
+  provider: string
+  model: string
+  ok: boolean
+  ttftMs: number | null
+  latencyMs: number
+  preview: string
+  error: string | null
+  inputTokens: number | null
+  outputTokens: number | null
+  checkedAt: number
+}
+
 export interface XingyaoRelation {
   channel: XingyaoChannel
   accountId: string
@@ -57,6 +190,9 @@ export interface XingyaoRelationInput {
 }
 
 export interface XingyaoMemory {
+  readonly revision?: number | undefined
+  readonly forgotten?: boolean | undefined
+  readonly provenance?: { readonly source: string; readonly sourceId: string } | undefined
   id: string
   kind: MemoryKind
   scope: MemoryScope
@@ -80,6 +216,8 @@ export interface XingyaoMemoryQuery {
 }
 
 export interface XingyaoMemoryInput {
+  readonly expectedRevision?: number | undefined
+  readonly requestId?: string | undefined
   id?: string | undefined
   kind: MemoryKind
   scope: MemoryScope
@@ -91,6 +229,26 @@ export interface XingyaoMemoryInput {
   sourceSessionId?: string | null | undefined
   archived?: boolean | undefined
 }
+
+export interface XingyaoMemorySettings {
+  consolidationEnabled: boolean
+  consolidationProvider: string
+  consolidationModel: string
+  idleConsolidationMinutes: number
+  minTurnsToConsolidate: number
+  obsidianWriteBack: boolean
+  obsidianDir: string
+  relationEpisodicTtlDays: number
+  compactionMaxThresholdTokens: number
+  compactionRetainTokens: number
+  compactionSummaryStyle: 'companion' | 'coding'
+  compactionProvider: string
+  compactionModel: string
+  groupBufferMaxMessages: number
+  groupBufferWindowMinutes: number
+}
+
+export type XingyaoMemorySettingsInput = Partial<Omit<XingyaoMemorySettings, 'obsidianDir'>>
 
 export interface XingyaoApiError {
   status: number
@@ -111,7 +269,21 @@ export interface XingyaoApiClient {
   bindRelation(input: XingyaoRelationInput): Promise<XingyaoApiResult<XingyaoRelation>>
   listMemories(query?: XingyaoMemoryQuery): Promise<XingyaoApiResult<XingyaoMemory[]>>
   saveMemory(input: XingyaoMemoryInput): Promise<XingyaoApiResult<XingyaoMemory>>
-  deleteMemory(id: string): Promise<XingyaoApiResult<unknown>>
+  deleteMemory(id: string, expectedRevision?: number): Promise<XingyaoApiResult<unknown>>
+  getMemorySettings?: () => Promise<XingyaoApiResult<XingyaoMemorySettings>>
+  updateMemorySettings?: (input: XingyaoMemorySettingsInput) => Promise<XingyaoApiResult<XingyaoMemorySettings>>
+  getPersonas?: () => Promise<XingyaoApiResult<XingyaoPersonaLibrary>>
+  savePersona?: (preset: XingyaoPersonaSaveInput) => Promise<XingyaoApiResult<XingyaoPersonaLibrary>>
+  activatePersona?: (id: string) => Promise<XingyaoApiResult<XingyaoPersonaLibrary>>
+  deletePersona?: (id: string) => Promise<XingyaoApiResult<XingyaoPersonaLibrary>>
+  getSessionRoutes?: () => Promise<XingyaoApiResult<XingyaoSessionRoutesView>>
+  saveSessionRoute?: (rule: XingyaoSessionRouteSaveInput) => Promise<XingyaoApiResult<XingyaoSessionRoutesView>>
+  deleteSessionRoute?: (id: string) => Promise<XingyaoApiResult<XingyaoSessionRoutesView>>
+  getRuntimeLogs?: (query?: { level?: XingyaoLogLevel | 'all'; source?: string; q?: string; limit?: number; sinceId?: number }) => Promise<XingyaoApiResult<XingyaoRuntimeLogsView>>
+  clearRuntimeLogs?: () => Promise<XingyaoApiResult<XingyaoRuntimeLogsView>>
+  getTelemetry?: () => Promise<XingyaoApiResult<XingyaoTelemetryView>>
+  clearTelemetry?: () => Promise<XingyaoApiResult<XingyaoTelemetryView>>
+  pingApis?: (targets: XingyaoApiPingTarget[]) => Promise<XingyaoApiResult<{ results: XingyaoApiPingResult[] }>>
 }
 
 const BASE = '/api/hoshiori/xingyao'
@@ -237,6 +409,8 @@ export function createXingyaoApiClient(
         content: input.content,
       }
       if (input.id !== undefined) payload.id = input.id
+      if (input.expectedRevision !== undefined) payload.expectedRevision = input.expectedRevision
+      if (input.requestId !== undefined) payload.requestId = input.requestId
       if (input.scope === 'relation') {
         payload.relationId = input.relationId ?? ''
       } else {
@@ -252,8 +426,64 @@ export function createXingyaoApiClient(
         body: JSON.stringify(payload),
       })
     },
-    deleteMemory: id => requestJson<unknown>(fetchImpl, `/memories?id=${encodeURIComponent(id)}`, {
+    deleteMemory: (id, revision) => requestJson<unknown>(fetchImpl, `/memories?id=${encodeURIComponent(id)}${revision === undefined ? '' : '&expectedRevision=' + revision}`, {
       method: 'DELETE',
+    }),
+    getMemorySettings: () => requestJson<XingyaoMemorySettings>(fetchImpl, '/memory-settings', {
+      method: 'GET',
+    }),
+    updateMemorySettings: input => requestJson<XingyaoMemorySettings>(fetchImpl, '/memory-settings', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+    getPersonas: () => requestJson<XingyaoPersonaLibrary>(fetchImpl, '/personas', {
+      method: 'GET',
+    }),
+    savePersona: preset => requestJson<XingyaoPersonaLibrary>(fetchImpl, '/personas', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'save', preset }),
+    }),
+    activatePersona: id => requestJson<XingyaoPersonaLibrary>(fetchImpl, '/personas', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'activate', id }),
+    }),
+    deletePersona: id => requestJson<XingyaoPersonaLibrary>(fetchImpl, '/personas', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'delete', id }),
+    }),
+    getSessionRoutes: () => requestJson<XingyaoSessionRoutesView>(fetchImpl, '/session-routes', {
+      method: 'GET',
+    }),
+    saveSessionRoute: rule => requestJson<XingyaoSessionRoutesView>(fetchImpl, '/session-routes', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'save', rule }),
+    }),
+    deleteSessionRoute: id => requestJson<XingyaoSessionRoutesView>(fetchImpl, '/session-routes', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'delete', id }),
+    }),
+    getRuntimeLogs: (query) => {
+      const params = new URLSearchParams()
+      if (query?.level !== undefined && query.level !== 'all') params.set('level', query.level)
+      if (query?.source !== undefined && query.source.trim().length > 0) params.set('source', query.source.trim())
+      if (query?.q !== undefined && query.q.trim().length > 0) params.set('q', query.q.trim())
+      if (query?.limit !== undefined) params.set('limit', String(query.limit))
+      if (query?.sinceId !== undefined && query.sinceId > 0) params.set('sinceId', String(query.sinceId))
+      const qs = params.toString()
+      return requestJson<XingyaoRuntimeLogsView>(fetchImpl, `/logs${qs.length > 0 ? `?${qs}` : ''}`, { method: 'GET' })
+    },
+    clearRuntimeLogs: () => requestJson<XingyaoRuntimeLogsView>(fetchImpl, '/logs', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'clear' }),
+    }),
+    getTelemetry: () => requestJson<XingyaoTelemetryView>(fetchImpl, '/telemetry', { method: 'GET' }),
+    clearTelemetry: () => requestJson<XingyaoTelemetryView>(fetchImpl, '/telemetry', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'clear' }),
+    }),
+    pingApis: targets => requestJson<{ results: XingyaoApiPingResult[] }>(fetchImpl, '/api-ping', {
+      method: 'POST',
+      body: JSON.stringify({ targets }),
     }),
   }
 }

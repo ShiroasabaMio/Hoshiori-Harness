@@ -50,7 +50,7 @@ function profiles(ctx: Context, active: string) {
       if (error.code === 'ENOENT') return []
       throw error
     })
-    const names = await Promise.all(entries.filter(entry => entry.isDirectory()).map(async entry => {
+    const names = await Promise.all(entries.filter(entry => entry.isDirectory()).map(async (entry) => {
       try {
         const manifest = JSON.parse(await readFile(join(root, entry.name, 'package.json'), 'utf8'))
         return Array.isArray(manifest?.dsh?.profile?.bundles) ? entry.name : undefined
@@ -102,7 +102,8 @@ async function validateConfig(ctx: Context, settings: ChannelSettings, snapshot:
   if (!(await presets(ctx)).some(row => row.available && row.id === agentBinding.preset)) {
     throw new SettingsError('UNKNOWN_PRESET', 'Select an available preset in this DSH profile.', 'agentBinding.preset', 422)
   }
-  if (!(await models(ctx, agentBinding.provider!)).some(row => row.acceptsText && row.id === agentBinding.model)) {
+  const providerId = agentBinding.provider
+  if (providerId === null || !(await models(ctx, providerId)).some(row => row.acceptsText && row.id === agentBinding.model)) {
     throw new SettingsError('UNKNOWN_MODEL', 'Select an advertised text model for this provider.', 'agentBinding.model', 422)
   }
 }
@@ -120,7 +121,7 @@ export function registerSettingsApi(ctx: Context, connection: HostConnectionHand
     } })
   }
   const readView = (snapshot: Snapshot) => ({ ...settings.publicView(snapshot), runtime: status(snapshot) })
-  route('config', ['GET', 'POST'], async request => {
+  route('config', ['GET', 'POST'], async (request) => {
     if (request.method === 'GET') return readView(await settings.read())
     const input = await body(request, ['expectedRevision', 'config', 'token'])
     const expected = parseRevision(input.expectedRevision)
@@ -132,7 +133,21 @@ export function registerSettingsApi(ctx: Context, connection: HostConnectionHand
     return readView(await settings.update(expected, () => Promise.resolve(proposed)))
   })
   route('status', ['GET'], async () => status(await settings.read().catch(() => undefined)))
-  route('friends', ['GET', 'POST'], async request => {
+  route('toggle', ['POST'], async (request) => {
+    const input = await body(request, ['enabled'])
+    if (typeof input.enabled !== 'boolean') {
+      throw new SettingsError('INVALID_INPUT', 'Expected boolean enabled flag.', 'enabled')
+    }
+    const current = await settings.read()
+    const config = parseConfig({
+      ...current.config,
+      connection: { ...current.config.connection, enabled: input.enabled },
+    })
+    const proposed = settings.proposed(current, config, undefined)
+    await validateConfig(ctx, settings, proposed)
+    return readView(await settings.update(current.revision, () => Promise.resolve(proposed)))
+  })
+  route('friends', ['GET', 'POST'], async (request) => {
     const list = (snapshot: Snapshot) => ({ revision: snapshot.revision, allowUserIds: snapshot.config.accessControl.allowUserIds,
       runtime: status(snapshot) })
     if (request.method === 'GET') return list(await settings.read())
@@ -140,7 +155,7 @@ export function registerSettingsApi(ctx: Context, connection: HostConnectionHand
     const id = parseUserId(input.userId)
     const { operation } = input
     if (operation !== 'add' && operation !== 'remove') throw new SettingsError('INVALID_INPUT', 'Use add or remove.', 'operation')
-    return list(await settings.update(parseRevision(input.expectedRevision), async current => {
+    return list(await settings.update(parseRevision(input.expectedRevision), async (current) => {
       const next = new Set(current.config.accessControl.allowUserIds)
       if (operation === 'add') next.add(id)
       else next.delete(id)
@@ -151,7 +166,7 @@ export function registerSettingsApi(ctx: Context, connection: HostConnectionHand
   })
   route('profiles', ['GET'], async () => ({ profiles: await profiles(ctx, settings.profile) }))
   route('presets', ['GET'], async () => ({ profile: settings.profile, presets: await presets(ctx) }))
-  route('models', ['GET'], async request => {
+  route('models', ['GET'], async (request) => {
     const query = new URL(request.url).searchParams
     const list = providers(ctx)
     const selected = query.getAll('provider')
@@ -161,12 +176,12 @@ export function registerSettingsApi(ctx: Context, connection: HostConnectionHand
     const provider = selected[0] ?? null
     return { profile: settings.profile, providers: list, provider, models: provider === null ? [] : await models(ctx, provider) }
   })
-  route('working-directory', ['POST'], async request => {
+  route('working-directory', ['POST'], async (request) => {
     const input = await body(request, ['workingDirectory'])
     await checkWorkingDirectory(input.workingDirectory)
     return { valid: true }
   })
-  route('validate', ['POST'], async request => {
+  route('validate', ['POST'], async (request) => {
     const input = await body(request, ['config', 'token'])
     const proposed = settings.proposed(await settings.read(), parseConfig(input.config), input.token)
     await validateConfig(ctx, settings, proposed)

@@ -191,6 +191,22 @@ afterEach(() => {
 })
 
 describe('AppFrame', () => {
+  it('gives the desktop subject space the full width and restores the conversation sidebar', () => {
+    vi.stubGlobal('__HOSHIORI_DESKTOP__', true)
+    const { frame, instance, getByTestId } = mountFrame(1260)
+    act(() => { instance.actions.setSidebar(320) })
+    const sidebar = getByTestId('sidebar-content').parentElement
+    expect(tracks(frame)[0]).toBe(320)
+
+    act(() => { instance.actions.selectPanel('xingyao' as MainPanelId) })
+    expect(tracks(frame)[0]).toBe(0)
+    expect(sidebar?.hidden).toBe(true)
+
+    act(() => { instance.actions.selectPanel(null) })
+    expect(tracks(frame)[0]).toBe(320)
+    expect(sidebar?.hidden).toBe(false)
+  })
+
   it('localizes the product title without a configured build title', () => {
     mountFrame()
     expect(document.title).toBe('DSH Local Build')

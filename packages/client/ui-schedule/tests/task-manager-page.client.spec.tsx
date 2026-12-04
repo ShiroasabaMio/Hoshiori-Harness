@@ -530,7 +530,9 @@ describe('Task manager catalog', () => {
     expect(within(filters).getAllByRole('group')).toHaveLength(1)
     const statuses = within(filters).getByRole('group', { name: en['statusFilter.label'] })
     expect(statuses.parentElement).toBe(filters)
-    expect(within(statuses).getAllByRole('button')[0]?.textContent).toBe(en['status.active'])
+    const enabled = within(statuses).getByRole('button', { name: en['status.active'] })
+    expect(enabled).toBe(within(statuses).getAllByRole('button')[0])
+    expect(within(enabled).getByText('3')).toBeDefined()
     // The mock's `.searchbox`: the same field carries the leading glyph, the
     // placeholder, and — once a value exists — the inline clear control.
     const searchTools = page.querySelector<HTMLElement>(`.${css.searchTools!}`)!
@@ -1740,7 +1742,7 @@ describe('Task manager details', () => {
     expect(screen.getByRole('heading', { level: 1, name: '自动化任务' })).toBeDefined()
     expect(screen.getByRole('searchbox', { name: '搜索任务' })).toBeDefined()
     const statuses = screen.getByRole('group', { name: '任务状态' })
-    expect(within(statuses).getAllByRole('button')[0]?.textContent).toBe('已开启')
+    expect(within(statuses).getByRole('button', { name: '已开启' })).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: 'Check metrics' }))
     const detail = screen.getByRole('complementary', { name: '任务详情' })
     expect(within(detail).getByRole('button', { name: `${zh['rule.repeat']} ${zh['rule.everyMinutes']}` })).toBeDefined()

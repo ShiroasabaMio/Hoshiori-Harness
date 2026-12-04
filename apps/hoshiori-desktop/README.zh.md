@@ -2,6 +2,8 @@
 
 [English](README.md) | 中文
 
+Windows 窗口从全宽的星瑶大厅启动。大厅和工作台提供会话与调度入口，窗口顶行始终可以返回大厅、切换模式。工作模式使用同一份任务目录、会话与主体数据，保留设置中保存的外观偏好。布局、用色及素材参见 [Windows 视觉系统](VISUAL_SYSTEM.md)。
+
 Tauri 2 管理 WebView2 窗口、单实例、托盘、桌面通知和 Core 生命周期。Core 在独立 Node 进程中启动现有 DSH/Cordis profile，桌面窗口沿用现有 Hoshiori 界面。内部 profile 仍名为 `web`，客户端沿用 `DSH_HOME`（默认为 `~/.hoshiori`）和现有 profile、会话及 OneBot 绑定。关闭主窗口后 Core 继续运行。从托盘选择 **退出 Hoshiori** 停止 Core。
 
 <a id="build-and-debug"></a>

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import clsx from 'clsx'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   IconPlusOutlineRegular,
   IconRefreshOutlineRegular,
@@ -15,8 +16,9 @@ import type {
 } from './xingyao-api.ts'
 import channelCss from '../channels/CommunicationChannels.module.css'
 import css from './XingyaoSpace.module.css'
+import type { SettingsKey } from '../locales.ts'
 
-export interface MemoryVaultPanelProps {
+export interface MemoryVaultPanelProps extends PropsLocale<'settings'> {
   memories: readonly XingyaoMemory[]
   loading: boolean
   saving: boolean
@@ -25,23 +27,23 @@ export interface MemoryVaultPanelProps {
   onChangeQuery: (next: XingyaoMemoryQuery) => void
   onRefresh: () => void
   onSaveMemory: (input: XingyaoMemoryInput) => Promise<boolean>
-  onDeleteMemory: (id: string) => Promise<void>
+  onDeleteMemory: (id: string, revision: number) => Promise<void>
 }
 
-const SCOPE_LABELS: Record<MemoryScope, string> = {
-  owner: '主人私密 (owner)',
-  global: '全局公开 (global)',
-  relation: '指定关系 (relation)',
+const SCOPE_LABELS: Record<MemoryScope, SettingsKey> = {
+  owner: 'space.memoryOwner',
+  global: 'space.memoryGlobal',
+  relation: 'space.memoryRelation',
 }
 
-const KIND_LABELS: Record<MemoryKind, string> = {
-  semantic: '长期事实 (semantic)',
-  episodic: '近期经历 (episodic)',
-  procedural: '习惯偏好 (procedural)',
+const KIND_LABELS: Record<MemoryKind, SettingsKey> = {
+  semantic: 'space.memorySemantic',
+  episodic: 'space.memoryEpisodic',
+  procedural: 'space.memoryProcedural',
 }
 
 function isObsidianMemory(memory: XingyaoMemory): boolean {
-  return memory.id.startsWith('obsidian:')
+  return memory.id.startsWith('obsidian:') && memory.provenance === undefined
 }
 
 function formatMemoryDisplay(raw: string): string {
@@ -57,6 +59,7 @@ function formatMemoryDisplay(raw: string): string {
  * Enforces audience privacy rules (`scope === 'relation'` requires `relationId`).
  */
 export function MemoryVaultPanel({
+  t,
   memories,
   loading,
   saving,
@@ -68,6 +71,8 @@ export function MemoryVaultPanel({
   onDeleteMemory,
 }: MemoryVaultPanelProps) {
   const [editingId, setEditingId] = useState<string | undefined>(undefined)
+  const [editingRevision, setEditingRevision] = useState(0)
+  const requestId = useRef<string | undefined>(undefined)
   const [scope, setScope] = useState<MemoryScope>('owner')
   const [kind, setKind] = useState<MemoryKind>('semantic')
   const [relationId, setRelationId] = useState<string>(relationIds[0] ?? '')
@@ -75,9 +80,32 @@ export function MemoryVaultPanel({
   const [tagsText, setTagsText] = useState('')
   const [importance, setImportance] = useState(0.75)
   const [formError, setFormError] = useState<string | null>(null)
+  const [narrowDetailOpen, setNarrowDetailOpen] = useState(false)
+  const savedScrollTopRef = useRef<number | null>(null)
+  const shellRef = useRef<HTMLDivElement | null>(null)
+
+  const captureScroll = (): void => {
+    const scroller = shellRef.current?.closest('[data-xingyao-space]')
+    if (scroller instanceof HTMLElement) {
+      savedScrollTopRef.current = scroller.scrollTop
+    }
+  }
+
+  const closeNarrowDetail = (): void => {
+    setNarrowDetailOpen(false)
+    const targetTop = savedScrollTopRef.current
+    if (targetTop !== null) {
+      window.requestAnimationFrame(() => {
+        const scroller = shellRef.current?.closest('[data-xingyao-space]')
+        if (scroller instanceof HTMLElement) scroller.scrollTop = targetTop
+      })
+    }
+  }
 
   const resetForm = (): void => {
     setEditingId(undefined)
+    setEditingRevision(0)
+    requestId.current = undefined
     setScope('owner')
     setKind('semantic')
     setRelationId(relationIds[0] ?? '')
@@ -88,7 +116,9 @@ export function MemoryVaultPanel({
   }
 
   const startEdit = (mem: XingyaoMemory): void => {
+    captureScroll()
     setEditingId(mem.id)
+    setEditingRevision(mem.revision ?? 0)
     setScope(mem.scope)
     setKind(mem.kind)
     setRelationId(mem.relationId ?? '')
@@ -96,6 +126,13 @@ export function MemoryVaultPanel({
     setTagsText(mem.tags.join(', '))
     setImportance(mem.importance)
     setFormError(null)
+    setNarrowDetailOpen(true)
+  }
+
+  const startNewInNarrow = (): void => {
+    captureScroll()
+    resetForm()
+    setNarrowDetailOpen(true)
   }
 
   const handleSave = async (): Promise<void> => {
@@ -113,8 +150,12 @@ export function MemoryVaultPanel({
       .split(/[,，]/)
       .map(s => s.trim())
       .filter(s => s.length > 0)
+    const nextRequestId = () =>
+      `mem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}_${Math.random().toString(36).slice(2, 10)}`
     const ok = await onSaveMemory({
-      ...(editingId !== undefined ? { id: editingId } : {}),
+      ...(editingId !== undefined
+        ? { id: editingId, expectedRevision: editingRevision }
+        : { requestId: requestId.current ??= nextRequestId() }),
       kind,
       scope,
       relationId: scope === 'relation' ? relationId.trim() : null,
@@ -129,31 +170,36 @@ export function MemoryVaultPanel({
   const obsidianCount = memories.filter(isObsidianMemory).length
 
   return (
-    <div className={css.memoryVaultShell}>
-      {/* Privacy & Obsidian Sync Notice — Clean Inline Code Chips */}
-      <div className={css.privacyStrip} role="status">
-        <span className={css.privacyLabel}>✦ 隐私隔离边界</span>
+    <div ref={shellRef} className={css.memoryVaultShell} data-narrow-detail={narrowDetailOpen || undefined}>
+      <div className={css.privacyStrip}>
+        <span className={css.privacyLabel}>{t('space.memoryPrivacy')}</span>
         <span className={css.privacyText}>
-          <code className={css.inlineCode}>owner</code> 作用域记忆仅对主人可见，绝不会在{' '}
-          <code className={css.inlineCode}>friend</code> / <code className={css.inlineCode}>guest</code> 对话中召回；
-          主人的 <code className={css.inlineCode}>semantic</code> 与 <code className={css.inlineCode}>episodic</code>{' '}
-          记忆保存后自动同步至 Obsidian 猫猫记忆库（当前含 <strong>{obsidianCount}</strong> 条 Obsidian 同步条目）。
+          {t('space.memoryScopeGuide')}
+          {obsidianCount > 0 && <> {t('space.memoryImported', { count: obsidianCount })}</>}
         </span>
       </div>
 
       {/* Asymmetric 2-Column Workspace: Left Primary Memory Stream (62%) | Right Sticky Composer (38%) */}
       <div className={css.memorySplitGrid}>
         {/* Primary Column: Filter & Memory List (Immediately Visible Above the Fold) */}
-        <section className={css.memoryStreamCol} aria-label="记忆列表与筛选">
+        <section className={css.memoryStreamCol} aria-label={t('space.memory')} aria-busy={loading}>
           <div className={channelCss.cardHeader}>
             <div className={channelCss.cardTitleGroup}>
-              <h3 className={channelCss.cardTitle}>记忆库（共 {memories.length} 条）</h3>
+              <h3 className={channelCss.cardTitle}>
+                {loading && memories.length === 0 ? t('space.memoryLoading') : t('space.memoryResults', { count: memories.length })}
+              </h3>
               <p className={channelCss.cardDescription}>支持按作用域、类型、关键词和归档状态筛选。</p>
             </div>
-            <button type="button" className={channelCss.buttonSecondary} disabled={loading} onClick={onRefresh}>
-              <IconRefreshOutlineRegular size={14} />
-              <span>{loading ? '刷新中…' : '刷新'}</span>
-            </button>
+            <div className={channelCss.badgeRow}>
+              <button type="button" className={clsx(channelCss.buttonPrimary, css.narrowOnlyBtn)} onClick={startNewInNarrow}>
+                <IconPlusOutlineRegular size={14} />
+                <span>{t('space.memoryNew')}</span>
+              </button>
+              <button type="button" className={channelCss.buttonSecondary} disabled={loading} onClick={onRefresh}>
+                <IconRefreshOutlineRegular size={14} />
+                <span>{loading ? '刷新中…' : t('space.refresh')}</span>
+              </button>
+            </div>
           </div>
 
           <div className={css.filterRow}>
@@ -167,9 +213,9 @@ export function MemoryVaultPanel({
               }}
             >
               <option value="">全部作用域</option>
-              <option value="owner">owner（主人）</option>
-              <option value="global">global（全局）</option>
-              <option value="relation">relation（关系）</option>
+              <option value="owner">{t(SCOPE_LABELS.owner)}</option>
+              <option value="global">{t(SCOPE_LABELS.global)}</option>
+              <option value="relation">{t(SCOPE_LABELS.relation)}</option>
             </select>
 
             <select
@@ -182,9 +228,9 @@ export function MemoryVaultPanel({
               }}
             >
               <option value="">全部类型</option>
-              <option value="semantic">semantic（事实）</option>
-              <option value="episodic">episodic（经历）</option>
-              <option value="procedural">procedural（习惯）</option>
+              <option value="semantic">{t(KIND_LABELS.semantic)}</option>
+              <option value="episodic">{t(KIND_LABELS.episodic)}</option>
+              <option value="procedural">{t(KIND_LABELS.procedural)}</option>
             </select>
 
             <input
@@ -210,7 +256,7 @@ export function MemoryVaultPanel({
           </div>
 
           {memories.length === 0 ? (
-            <p className={channelCss.fieldHint}>当前筛选条件下暂无记忆条目。</p>
+            !loading && <p className={channelCss.fieldHint}>{t('space.memoryEmpty')}</p>
           ) : (
             <div className={css.memoryList} role="list">
               {memories.map(mem => (
@@ -245,7 +291,7 @@ export function MemoryVaultPanel({
                         <span key={tag} className={css.tagChip}>#{tag}</span>
                       ))}
                     </div>
-                    <div className={channelCss.saveActions}>
+                    {!mem.forgotten && !isObsidianMemory(mem) && <div className={channelCss.saveActions}>
                       <button type="button" className={channelCss.buttonGhost} onClick={() => { startEdit(mem) }}>
                         编辑
                       </button>
@@ -256,6 +302,7 @@ export function MemoryVaultPanel({
                         onClick={() => {
                           void onSaveMemory({
                             id: mem.id,
+                            expectedRevision: mem.revision ?? 0,
                             kind: mem.kind,
                             scope: mem.scope,
                             relationId: mem.relationId,
@@ -275,12 +322,12 @@ export function MemoryVaultPanel({
                         className={channelCss.buttonDanger}
                         disabled={saving}
                         aria-label={`删除记忆 ${mem.id}`}
-                        onClick={() => { void onDeleteMemory(mem.id) }}
+                        onClick={() => { void onDeleteMemory(mem.id, mem.revision ?? 0) }}
                       >
                         <IconTrashOutlineRegular size={13} />
                         <span>删除</span>
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 </article>
               ))}
@@ -289,12 +336,18 @@ export function MemoryVaultPanel({
         </section>
 
         {/* Secondary Column: Compact Always-Ready Memory Composer */}
-        <aside className={css.memoryComposerCol} aria-label="记录或编辑星瑶记忆">
+        <aside className={css.memoryComposerCol} aria-label={t('space.memoryDetail')}>
+          <button
+            type="button"
+            className={clsx(channelCss.buttonGhost, css.narrowBackBtn)}
+            onClick={closeNarrowDetail}
+          >
+            ← {t('space.memoryBackToList')}
+          </button>
           <div className={channelCss.cardHeader}>
             <div className={channelCss.cardTitleGroup}>
-              <span className={css.catalogCode}>COMPOSE // MEMORY</span>
               <h3 className={channelCss.cardTitle}>
-                {editingId !== undefined ? `编辑记忆（${editingId}）` : '新增一条长期记忆'}
+                {t(editingId !== undefined ? 'space.memoryEdit' : 'space.memoryNew')}
               </h3>
               <p className={channelCss.cardDescription}>
                 手动录入将立即用于跨渠道 Turn 召回，按作用域严格隔离。
@@ -324,9 +377,9 @@ export function MemoryVaultPanel({
                   disabled={saving}
                   onChange={(event) => { setScope(event.target.value as MemoryScope) }}
                 >
-                  <option value="owner">{SCOPE_LABELS.owner}</option>
-                  <option value="global">{SCOPE_LABELS.global}</option>
-                  <option value="relation">{SCOPE_LABELS.relation}</option>
+                  <option value="owner">{t(SCOPE_LABELS.owner)}</option>
+                  <option value="global">{t(SCOPE_LABELS.global)}</option>
+                  <option value="relation">{t(SCOPE_LABELS.relation)}</option>
                 </select>
               </div>
 
@@ -339,9 +392,9 @@ export function MemoryVaultPanel({
                   disabled={saving}
                   onChange={(event) => { setKind(event.target.value as MemoryKind) }}
                 >
-                  <option value="semantic">{KIND_LABELS.semantic}</option>
-                  <option value="episodic">{KIND_LABELS.episodic}</option>
-                  <option value="procedural">{KIND_LABELS.procedural}</option>
+                  <option value="semantic">{t(KIND_LABELS.semantic)}</option>
+                  <option value="episodic">{t(KIND_LABELS.episodic)}</option>
+                  <option value="procedural">{t(KIND_LABELS.procedural)}</option>
                 </select>
               </div>
             </div>

@@ -30,6 +30,11 @@ export interface MemoryRecord {
   readonly createdAt: number
   readonly updatedAt: number
   readonly archived: boolean
+  readonly forgotten?: boolean | undefined
+  readonly expiresAt?: number | null | undefined
+  readonly revision?: number | undefined
+  readonly provenance?: { readonly source: 'dayweave' | 'legacy-obsidian'; readonly sourceId: string; readonly metadata?: Readonly<Record<string, string>> | undefined } | undefined
+  readonly topic?: string | undefined
 }
 
 /** Editable fields for a new or existing memory. An ID selects an existing record. */
@@ -44,6 +49,8 @@ export interface MemoryInput {
   readonly sourceChannel?: MemorySourceChannel | undefined
   readonly sourceSessionId?: string | null | undefined
   readonly archived?: boolean | undefined
+  readonly expectedRevision?: number | undefined
+  readonly requestId?: string | undefined
 }
 
 /** Operator filters. All specified fields must match. */

@@ -3897,6 +3897,9 @@ importers:
       '@deepseek-ai/dsh-harness-dev-context':
         specifier: workspace:*
         version: link:../../context/harness-dev-context
+      '@deepseek-ai/dsh-hoshiori-memes':
+        specifier: workspace:*
+        version: link:../../experimental/hoshiori-memes
       '@deepseek-ai/dsh-hoshiori-onebot':
         specifier: workspace:*
         version: link:../../experimental/hoshiori-onebot
@@ -7240,6 +7243,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
+      '@deepseek-ai/dsh-client-ui-theme':
+        specifier: workspace:*
+        version: link:../ui-theme
       '@deepseek-ai/dsh-remote-mock':
         specifier: workspace:*
         version: link:../../test-support/remote-mock
@@ -12905,6 +12911,21 @@ importers:
       '@deepseek-ai/dsh-working-directory':
         specifier: workspace:*
         version: link:../../session/working-directory
+
+  packages/experimental/hoshiori-memes:
+    dependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-client-connection':
+        specifier: workspace:*
+        version: link:../../client/connection
+      '@deepseek-ai/dsh-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
+      zod:
+        specifier: ^4.3.6
+        version: 4.6.6
 
   packages/experimental/hoshiori-onebot:
     dependencies:

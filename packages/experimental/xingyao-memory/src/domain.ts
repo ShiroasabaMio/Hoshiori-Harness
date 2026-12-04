@@ -40,6 +40,9 @@ const audienceError = {
 export const memoryInput = fields.partial({
   id: true, relationId: true, tags: true, importance: true, sourceChannel: true,
   sourceSessionId: true, archived: true,
+}).extend({
+  expectedRevision: timestamp.optional(),
+  requestId: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/u).optional(),
 }).refine(validAudience, audienceError)
 
 /** Strict filters accepted by the memory listing route. */
@@ -54,6 +57,12 @@ export const memoryQuery = z.strictObject({
 const memoryRecord = fields.extend({
   createdAt: timestamp,
   updatedAt: timestamp,
+  forgotten: z.boolean().optional(),
+  expiresAt: timestamp.nullable().optional(),
+  revision: timestamp.optional(),
+  provenance: z.strictObject({ source: z.enum(['dayweave', 'legacy-obsidian']), sourceId: nonempty,
+    metadata: z.partialRecord(z.enum(['occurredOn', 'expiresOn', 'sourceType', 'sourceState', 'sourceRef', 'sourceOperationId', 'linkedDayweaveId']), z.string().max(512)).readonly().optional() }).readonly().optional(),
+  topic: nonempty.optional(),
 }).refine(validAudience, audienceError).readonly()
 
 /** Version-one memory records keyed by their stable ID. */
@@ -61,4 +70,43 @@ export const memoryDomain = defineDomain({
   name: 'xingyao_memory',
   version: 1,
   tables: { memories: domainTable<MemoryId, MemoryRecord>(memoryRecord) },
+})
+
+const memorySettingsFields = z.strictObject({
+  consolidationEnabled: z.boolean(),
+  consolidationProvider: z.string().trim(),
+  consolidationModel: z.string().trim(),
+  idleConsolidationMinutes: z.number().int().min(0).max(240),
+  minTurnsToConsolidate: z.number().int().min(1).max(20),
+  obsidianWriteBack: z.boolean(),
+  relationEpisodicTtlDays: z.number().int().min(0).max(365),
+  compactionMaxThresholdTokens: z.number().int().min(4_000).max(500_000),
+  compactionRetainTokens: z.number().int().min(1_000).max(128_000),
+  compactionSummaryStyle: z.enum(['companion', 'coding']),
+  compactionProvider: z.string().trim(),
+  compactionModel: z.string().trim(),
+  groupBufferMaxMessages: z.number().int().min(5).max(100),
+  groupBufferWindowMinutes: z.number().int().min(5).max(240),
+})
+
+/** Persisted user-tunable settings for hippocampus consolidation, compaction, and group buffers. */
+export const memorySettingsSchema = memorySettingsFields.refine(
+  value => value.compactionRetainTokens < value.compactionMaxThresholdTokens,
+  {
+    path: ['compactionRetainTokens'],
+    message: '保留最近对话的 Token 预算必须小于触发压缩的上限。',
+  },
+)
+
+export type XingyaoMemorySettings = z.infer<typeof memorySettingsSchema>
+export const memorySettingsPatch = memorySettingsFields.partial()
+export type XingyaoMemorySettingsPatch = z.infer<typeof memorySettingsPatch>
+
+/** Durable settings store kept separate from memory rows to preserve v1 table compatibility. */
+export const memorySettingsDomain = defineDomain({
+  name: 'xingyao_memory_settings',
+  version: 1,
+  tables: {
+    settings: domainTable<string, XingyaoMemorySettings>(memorySettingsSchema),
+  },
 })

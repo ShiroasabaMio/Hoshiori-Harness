@@ -105,7 +105,7 @@ export class ReverseWebSocket {
       const timer = setTimeout(() => this.fail(echo, 'OneBot API response timed out.'), this.options.rpcTimeoutMs)
       this.pending.set(echo, { connection, timer, resolve, reject })
       try {
-        connection.socket.send(JSON.stringify({ action, params, echo }), error => {
+        connection.socket.send(JSON.stringify({ action, params, echo }), (error) => {
           if (error) this.fail(echo, 'OneBot could not confirm API write.')
         })
       } catch {
@@ -183,7 +183,10 @@ export class ReverseWebSocket {
     try {
       for (let item = this.events.shift(); item !== undefined; item = this.events.shift()) {
         if (item.connection !== this.current) continue
-        try { await this.onEvent(item.event) } catch { this.warn('OneBot event could not enter IM intake.') }
+        try { await this.onEvent(item.event) } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error)
+          this.warn(`OneBot event could not enter IM intake: ${detail.slice(0, 160)}`)
+        }
       }
     } finally {
       this.drain = undefined

@@ -25,6 +25,24 @@ export const Config = z.object({
   model: z.string().default(''),
   rpcTimeoutMs: z.natural().default(10_000),
   turnTimeoutMs: z.natural().default(300_000),
+  rhythm: z.object({
+    bubbleSplitEnabled: z.boolean().default(true),
+    bubbleMaxCount: z.natural().default(3),
+    bubbleDelayMs: z.natural().default(400),
+    privateBatchWindowMs: z.natural().default(0),
+    privateBatchMaxMs: z.natural().default(3_000),
+    privateToolsEnabled: z.boolean().default(false),
+    visionEnabled: z.boolean().default(true),
+    groupReplyMode: z.union([z.const('mention_only'), z.const('quiet'), z.const('active')]).default('mention_only'),
+    groupWakeNames: z.array(z.string()).default(['星瑶', '小星瑶', 'xingyao']),
+    groupReplyCooldownSec: z.natural().default(60),
+    groupDailyReplyLimit: z.natural().default(30),
+    groupQuoteReplyEnabled: z.boolean().default(true),
+    botGuardEnabled: z.boolean().default(true),
+    botAccountIds: z.array(z.string()).default([]),
+    groupJudgeProvider: z.string().default(''),
+    groupJudgeModel: z.string().default(''),
+  }).default({}),
 })
 export type OneBotConfig = ReturnType<typeof Config>
 

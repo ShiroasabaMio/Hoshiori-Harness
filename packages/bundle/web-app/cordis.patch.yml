@@ -170,6 +170,10 @@
               suffix: ''
               includeRuntimeContext: false
 
+    - id: hoshiori-memes
+      name: '@deepseek-ai/dsh-hoshiori-memes'
+      config: {}
+
     - id: hoshiori-onebot
       name: '@deepseek-ai/dsh-hoshiori-onebot'
       inject:

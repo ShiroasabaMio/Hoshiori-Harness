@@ -13,6 +13,12 @@ import { ChannelSettings, checkWorkingDirectory, parseConfig } from './settings.
 import { registerSettingsApi, validateSourcePolicy } from './settings-api.ts'
 
 export { Config, type OneBotConfig }
+export { MessageDebouncer, splitIntoBubbles } from './chat-rhythm.ts'
+export type { BubbleSplitOptions, DebouncerOptions } from './chat-rhythm.ts'
+export { GroupContextBuffer, ImageContextCache } from './group-buffer.ts'
+export type { CachedImageEntry, GroupContextBufferOptions, GroupMessageEntry, ImageContextCacheOptions } from './group-buffer.ts'
+export { GroupReplyGate, judgeGroupReply } from './group-gate.ts'
+export type { GroupGateDecision, GroupReplyGateOptions, GroupReplyMode } from './group-gate.ts'
 export const name = 'hoshiori-onebot'
 export const inject = ['satori', 'im', 'agents', 'sessions', 'tools']
 
@@ -75,10 +81,11 @@ export async function apply(ctx: Context, config: OneBotConfig): Promise<void> {
     remember(listenFailed ? 'LISTEN_FAILED' : 'STARTUP_FAILED', listenFailed
       ? 'OneBot could not bind its configured address and port.' : 'OneBot could not start with the current profile and settings.')
   }
-  ctx.inject(['connection'], scoped => {
-    registerSettingsApi(scoped, scoped.connection, settings, saved => {
+  ctx.inject(['connection'], (scoped) => {
+    registerSettingsApi(scoped, scoped.connection, settings, (saved) => {
       const live = bot?.runtimeStatus() ?? { listening: false, connected: false, selfId: null, lastMessageAt: null }
-      const restartRequired = saved === undefined || applied === undefined || JSON.stringify(saved.config) !== JSON.stringify(applied.config)
+      const restartRequired = saved === undefined || applied === undefined
+        || JSON.stringify(saved.config) !== JSON.stringify(applied.config)
         || settings.verifier(saved) !== settings.verifier(applied)
       return { state: applied === undefined ? 'error' : !applied.config.connection.enabled ? 'disabled'
         : live.connected ? 'connected' : live.listening ? 'listening' : 'error',
