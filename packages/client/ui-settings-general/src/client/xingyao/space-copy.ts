@@ -18,7 +18,7 @@ export const spaceZh = {
   'space.memoryEmpty': '当前筛选条件下没有记忆。',
   'space.memoryPrivacy': '隐私范围',
   'space.memoryScopeGuide': '主人私密记忆仅在主人会话中召回。指定关系记忆按绑定关系匹配。',
-  'space.memoryImported': '当前结果中有 {count} 条来自 Obsidian。',
+  'space.memoryImported': '当前结果中有 {count} 条来自历史只读导入。',
   'space.memoryEdit': '编辑记忆',
   'space.memoryNew': '新增记忆',
   'space.memoryOwner': '主人私密',

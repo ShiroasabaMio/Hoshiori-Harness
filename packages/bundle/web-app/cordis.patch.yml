@@ -155,8 +155,8 @@
         - storageDomain
         - sessions
       config:
-        obsidianDir: 'E:/Obsdian/浅羽的仓库/猫猫记忆'
-        obsidianWriteBack: true
+        unifiedMemory: true
+        obsidianWriteBack: false
 
     - id: hoshiori-qq-preset
       name: '@deepseek-ai/dsh-agent-preset'

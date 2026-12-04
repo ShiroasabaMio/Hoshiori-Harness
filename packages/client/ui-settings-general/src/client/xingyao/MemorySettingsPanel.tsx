@@ -232,7 +232,6 @@ export function MemorySettingsPanel({
     && draft.consolidationModel.trim().length > 0
   const hasCompactionModel = draft.compactionProvider.trim().length > 0
     && draft.compactionModel.trim().length > 0
-  const obsidianReady = Boolean(settings?.obsidianDir) && draft.obsidianWriteBack
 
   const handleSelectModelProvider = (
     providerKey: 'consolidationProvider' | 'compactionProvider',
@@ -385,7 +384,7 @@ export function MemorySettingsPanel({
           <div>
             <h2 className={channelCss.pageHeadTitle}>记忆与压缩总览</h2>
             <p className={channelCss.cardDescription}>
-              一眼查看当前压缩阈值、海马体整理模型与 Obsidian 同步链路状态。
+              一眼查看当前压缩阈值、海马体整理模型与统一记忆库落盘状态。
             </p>
           </div>
           <span className={clsx(channelCss.badge, channelCss.badgeSuccess)}>
@@ -449,13 +448,13 @@ export function MemorySettingsPanel({
                 {hasConsolidationModel ? draft.consolidationModel : '未指定小模型'}
               </span>
             </div>
-            <div className={clsx(channelCss.flowNode, obsidianReady && channelCss.flowNodeActive)}>
+            <div className={clsx(channelCss.flowNode, channelCss.flowNodeActive)}>
               <div className={channelCss.flowNodeTop}>
-                <span>4. Obsidian 写库</span>
-                <span className={clsx(channelCss.flowLed, obsidianReady && channelCss.flowLedOn)} />
+                <span>4. 统一记忆库</span>
+                <span className={clsx(channelCss.flowLed, channelCss.flowLedOn)} />
               </div>
               <span className={channelCss.flowNodeSub}>
-                {obsidianReady ? '自动同步猫猫记忆' : '未开启自动写回'}
+                Hoshiori Core 权威落盘
               </span>
             </div>
           </div>
@@ -553,17 +552,15 @@ export function MemorySettingsPanel({
 
         <div className={channelCss.toggleRow}>
           <div className={channelCss.cardTitleGroup}>
-            <span className={channelCss.label}>自动写回 Obsidian 猫猫记忆库</span>
+            <span className={channelCss.label}>统一权威记忆库（Hoshiori Core）</span>
             <span className={channelCss.fieldHint}>
-              {settings?.obsidianDir ? settings.obsidianDir : '当前 Profile 未配置 Obsidian 路径'}
+              由 Hoshiori Core 统一落盘与召回（~/.hoshiori/storages/xingyao_memory.json），不再依赖外部 Obsidian 目录。
             </span>
           </div>
-          <Switch
-            checked={draft.obsidianWriteBack}
-            label="自动同步写入 Obsidian 猫猫记忆库"
-            disabled={saving}
-            onChange={(checked) => { updateField('obsidianWriteBack', checked) }}
-          />
+          <span className={clsx(channelCss.badge, channelCss.badgeSuccess)}>
+            <span className={channelCss.badgeDot} />
+            统一库已启用
+          </span>
         </div>
       </section>
 
@@ -657,7 +654,7 @@ export function MemorySettingsPanel({
               <h3 className={channelCss.cardTitle}>群聊记忆边界与缓冲</h3>
             </div>
             <p className={channelCss.cardDescription}>
-              群聊强制隔离到独立作用域，主人的私聊与 Obsidian 私有记忆永不进入群聊。
+              群聊强制隔离到独立作用域，主人的私聊与 owner 私有记忆永不进入群聊。
             </p>
           </div>
         </div>

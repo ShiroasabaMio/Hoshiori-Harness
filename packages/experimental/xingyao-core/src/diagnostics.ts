@@ -3,6 +3,9 @@
  * for the Xingyao Diagnostics & Logs workbench.
  */
 
+import { appendFile, mkdir, stat, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { Logger, type Context, type Exporter, type Message } from '@deepseek-ai/cordis'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 
@@ -121,12 +124,42 @@ function redactValue(value: unknown, depth = 0): unknown {
   return value
 }
 
-/** Captures all Cordis runtime logs into a bounded in-memory ring buffer. */
+/** Captures all Cordis runtime logs into a bounded in-memory ring buffer and sanitized local log file. */
 export class RuntimeLogCollector implements Exporter {
   readonly colors = false as const
   readonly formatters = {}
   private readonly entries: RuntimeLogEntry[] = []
+  private readonly logFilePath: string
   private nextId = 1
+  private writeQueue: Promise<void> = Promise.resolve()
+  private dirReady = false
+
+  constructor(logFilePath?: string) {
+    const baseHome = process.env.DSH_HOME || join(homedir(), '.hoshiori')
+    this.logFilePath = logFilePath ?? join(baseHome, 'logs', 'runtime-latest.log')
+  }
+
+  private enqueueFileLine(entry: RuntimeLogEntry): void {
+    const line = `${new Date(entry.time).toISOString()} ${entry.level.toUpperCase().padEnd(5)} [${entry.source}] ${entry.text}\n`
+    this.writeQueue = this.writeQueue
+      .then(async () => {
+        if (!this.dirReady) {
+          await mkdir(join(this.logFilePath, '..'), { recursive: true })
+          this.dirReady = true
+        }
+        try {
+          const st = await stat(this.logFilePath)
+          if (st.size > 2 * 1024 * 1024) {
+            await writeFile(this.logFilePath, line, 'utf8')
+            return
+          }
+        } catch {
+          // File does not exist yet
+        }
+        await appendFile(this.logFilePath, line, 'utf8')
+      })
+      .catch(() => {})
+  }
 
   export(message: Message): void {
     const sanitizedMessage: Message = Array.isArray(message.args) && message.args.length > 0
@@ -144,6 +177,7 @@ export class RuntimeLogCollector implements Exporter {
     if (this.entries.length > MAX_LOG_ENTRIES) {
       this.entries.splice(0, this.entries.length - MAX_LOG_ENTRIES)
     }
+    this.enqueueFileLine(entry)
   }
 
   query(options?: {
