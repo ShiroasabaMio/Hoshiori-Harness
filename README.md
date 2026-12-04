@@ -97,9 +97,16 @@ pnpm run dev:web
 | `packages/experimental/xingyao-core` | 星瑶主体档案、关系绑定、人格预设、分会话路由与诊断日志核心服务 |
 | `packages/experimental/xingyao-memory` | 统一记忆库、海马体整理、混合 RAG 检索引擎与迁移工具 |
 | `packages/experimental/hoshiori-onebot` | QQ OneBot 11 通道适配器、群聊缓冲/裁判、工具二审与聊天节奏控制 |
+| `packages/experimental/hoshiori-onebot-bridge` | 可插拔 OneBot 协议端侦测与一键拉起插件（支持 SnowLuma / NapCat / Lagrange / 自定义） |
 | `packages/experimental/hoshiori-memes` | 独立表情包与图包管理插件 |
 | `packages/client/ui-settings-general` | 星瑶空间前端界面（概览、记忆库、关系、通信、表情包、诊断工作台） |
 | `packages/client/ui-schedule` | 自动化定时任务管理界面 |
+
+### 插件开发文档
+
+Hoshiori 完全兼容 DeepSeek Harness（Cordis）插件生态，并额外提供星瑶专属服务槽位。编写与接入自定义插件请阅读：
+
+- **[Hoshiori 插件开发指南](docs/hoshiori-plugin-guide.md)**
 
 ---
 

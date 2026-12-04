@@ -73,7 +73,7 @@ const systemPromptText = z.string().max(16_384)
 export const personaPresetSchema = z.strictObject({
   id: presetIdSchema,
   title: label,
-  description: z.string().trim().max(512),
+  description: z.string().trim().max(4096),
   systemPrompt: systemPromptText,
   identity: identityInput,
   updatedAt: timestamp,
@@ -87,7 +87,7 @@ export const personaPresetSaveInput = z.strictObject({
   preset: z.strictObject({
     id: presetIdSchema.optional(),
     title: label,
-    description: z.string().trim().max(512).default(''),
+    description: z.string().trim().max(4096).default(''),
     systemPrompt: systemPromptText.default(''),
     identity: identityInput,
   }),

@@ -112,6 +112,7 @@ const SENSITIVE_KEY_RE = /(?:api[_-]?key|access[_-]?token|secret|password|author
 
 function redactValue(value: unknown, depth = 0): unknown {
   if (depth > 4) return '[Object]'
+  if (value instanceof Error) return maskLogSecrets(`${value.name}: ${value.message}`)
   if (typeof value === 'string') return maskLogSecrets(value)
   if (Array.isArray(value)) return value.slice(0, 20).map(item => redactValue(item, depth + 1))
   if (typeof value === 'object' && value !== null) {
