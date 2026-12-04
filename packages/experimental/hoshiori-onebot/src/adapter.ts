@@ -301,9 +301,10 @@ export class OneBot extends Bot<OneBotConfig> {
       throw new PlatformError('permission', 'OneBot outbound target is not enabled.', { published: 'no' })
     }
     const content = normalize(fragment)
-    const text = toText(content)
+    type SatoriNode = { type?: string; attrs?: Record<string, unknown>; children?: readonly unknown[] }
     const imageSegments: Array<{ type: string; data: Record<string, string> }> = []
-    const collectImages = (nodes: readonly { type?: string; attrs?: Record<string, unknown>; children?: readonly unknown[] }[]): void => {
+    const textParts: string[] = []
+    const walkNodes = (nodes: readonly SatoriNode[]): void => {
       for (const node of nodes) {
         if (node.type === 'img' && typeof node.attrs?.src === 'string') {
           const src = node.attrs.src.trim()
@@ -313,13 +314,24 @@ export class OneBot extends Bot<OneBotConfig> {
           } else if (isHttpUrl(src)) {
             imageSegments.push({ type: 'image', data: { file: src } })
           }
+          continue
+        }
+        if (node.type === 'text' && typeof node.attrs?.content === 'string') {
+          textParts.push(node.attrs.content)
+          continue
+        }
+        if (node.type === 'br') {
+          textParts.push('\n')
+          continue
         }
         if (Array.isArray(node.children)) {
-          collectImages(node.children as readonly { type?: string; attrs?: Record<string, unknown>; children?: readonly unknown[] }[])
+          walkNodes(node.children as readonly SatoriNode[])
         }
       }
     }
-    collectImages([content as unknown as { type?: string; attrs?: Record<string, unknown>; children?: readonly unknown[] }])
+    const rootNodes = Array.isArray(content) ? (content as readonly SatoriNode[]) : [content as unknown as SatoriNode]
+    walkNodes(rootNodes)
+    const text = imageSegments.length > 0 ? textParts.join('') : toText(content)
     if ((!text.trim() && imageSegments.length === 0) || Buffer.byteLength(text) > 8192) {
       throw new PlatformError('limit', 'OneBot reply is empty or exceeds the text limit.', { published: 'no' })
     }

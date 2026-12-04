@@ -476,7 +476,7 @@ export function XingyaoSpacePage({
         {(!desktop || activeTab !== 'overview') && <header className={css.spaceHeader}>
           <div className={css.navigationRow}>
             <nav className={css.tabBar} aria-label={t('space.navigation')}>
-              {tabs.map(tab => (
+              {(desktop ? tabs.filter(tab => tab.id !== 'overview') : tabs).map(tab => (
                 <button
                   key={tab.id}
                   type="button"
