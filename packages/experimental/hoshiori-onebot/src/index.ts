@@ -32,8 +32,10 @@ async function mount(ctx: Context, config: OneBotConfig, verifier?: string, warn
   const id = botId(config.selfId)
   if (ctx.bots.some(bot => bot.id === id)) throw new Error('OneBot account already has a mounted adapter.')
   const release = ctx.im.registerBotSources(id, imSources(config, id))
-  const route = new OneBotRoute(ctx, config)
   const bot = new OneBot(ctx, config, verifier, warn)
+  const route = new OneBotRoute(ctx, config, (groupId, msgId) => {
+    bot.releaseActiveTurn(groupId, msgId)
+  })
   const stop = ctx.effect(() => async () => { route.dispose(); await bot.dispose() })
   try {
     route.start()

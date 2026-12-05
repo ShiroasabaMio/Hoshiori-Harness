@@ -71,6 +71,7 @@ export class OneBot extends Bot<OneBotConfig> {
   private readonly debouncer: MessageDebouncer<OneBotMessage>
   private readonly groupTriggerSenders = new Map<string, string>()
   private readonly countedGroupReplies = new Set<string>()
+  private readonly activeTurnReservations = new Map<string, { release: () => void; timer: ReturnType<typeof setTimeout> }>()
 
   constructor(ctx: Context, config: OneBotConfig, verifier?: string, warn = (message: string) => { ctx.logger.warn(message) }) {
     super(ctx, config, { id: botId(config.selfId), platform: 'qq', adapter: 'onebot11' })
@@ -101,8 +102,34 @@ export class OneBot extends Bot<OneBotConfig> {
   listen(): Promise<number> { return this.transport.start() }
   override async dispose(): Promise<void> {
     this.debouncer.dispose()
+    for (const entry of this.activeTurnReservations.values()) {
+      clearTimeout(entry.timer)
+      entry.release()
+    }
+    this.activeTurnReservations.clear()
     await this.transport.close()
     await super.dispose()
+  }
+
+  private reserveActiveTurn(groupId: string, msgId: string): void {
+    const key = `${groupId}:${msgId}`
+    if (this.activeTurnReservations.has(key)) return
+    const release = this.groupGate.reserveActive(groupId)
+    const timer = setTimeout(() => {
+      this.releaseActiveTurn(groupId, msgId)
+    }, Math.max(10_000, this.config.turnTimeoutMs + 5_000))
+    timer.unref()
+    this.activeTurnReservations.set(key, { release, timer })
+  }
+
+  /** Release an active-mode reservation once the route turn finishes (or fails/cancels). */
+  releaseActiveTurn(groupId: string, msgId: string): void {
+    const key = `${groupId}:${msgId}`
+    const entry = this.activeTurnReservations.get(key)
+    if (entry === undefined) return
+    this.activeTurnReservations.delete(key)
+    clearTimeout(entry.timer)
+    entry.release()
   }
 
   private async receiveEvent(event: Record<string, unknown>): Promise<void> {
@@ -183,9 +210,9 @@ export class OneBot extends Bot<OneBotConfig> {
         )
         if (!worthy) return
       }
-      const releaseActive = decision.reason === 'active'
-        ? this.groupGate.reserveActive(value.groupId)
-        : undefined
+      if (decision.reason === 'active') {
+        this.reserveActiveTurn(value.groupId, value.messageId)
+      }
       try {
         this.rememberGroupTriggerSender(value.groupId, value.messageId, value.userId)
         // If the speaker just sent an image in the last 60s and followed up with text, attach up to 2 recent images
@@ -209,8 +236,9 @@ export class OneBot extends Bot<OneBotConfig> {
           ? speakerHeader
           : `${recentContext}\n\n${speakerHeader}`
         await this.dispatchToSatori(groupDispatchValue, outboundText)
-      } finally {
-        releaseActive?.()
+      } catch (error) {
+        this.releaseActiveTurn(value.groupId, value.messageId)
+        throw error
       }
       return
     }
@@ -402,7 +430,7 @@ export class OneBot extends Bot<OneBotConfig> {
       throw new PlatformError('permission', 'OneBot outbound target is not enabled.', { published: 'no' })
     }
     const content = normalize(fragment)
-    type SatoriNode = { type?: string; attrs?: Record<string, unknown>; children?: readonly unknown[] }
+    type SatoriNode = { type?: string; key?: string; attrs?: Record<string, unknown>; children?: readonly unknown[] }
     const imageSegments: Array<{ type: string; data: Record<string, string> }> = []
     const textParts: string[] = []
     let quoteId: string | undefined
@@ -413,7 +441,8 @@ export class OneBot extends Bot<OneBotConfig> {
           const parsedQuote = messageId(node.attrs.id)
           if (parsedQuote !== undefined) {
             if (triggerId === undefined) triggerId = parsedQuote
-            if (node.attrs.key !== 'meta' && quoteId === undefined) quoteId = parsedQuote
+            const isMetaOnly = node.key === 'meta' || node.attrs.key === 'meta'
+            if (!isMetaOnly && quoteId === undefined) quoteId = parsedQuote
           }
           continue
         }
@@ -472,6 +501,7 @@ export class OneBot extends Bot<OneBotConfig> {
         }
         const triggerSenderId = effectiveTrigger !== undefined ? this.groupTriggerSenders.get(replyKey) : undefined
         this.groupGate.recordReply(groupId, time, triggerSenderId)
+        if (effectiveTrigger !== undefined) this.releaseActiveTurn(groupId, effectiveTrigger)
       }
       if (text.trim().length > 0) {
         this.groupBuffer.record(groupId, {

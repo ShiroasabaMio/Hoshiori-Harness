@@ -47,7 +47,11 @@ export class OneBotRoute {
   private closed = false
   private readonly pending = new Map<SessionId, PendingTurn>()
 
-  constructor(private readonly ctx: Context, private readonly config: OneBotConfig) {}
+  constructor(
+    private readonly ctx: Context,
+    private readonly config: OneBotConfig,
+    private readonly onGroupTurnFinished?: (groupId: string, msgId: string) => void,
+  ) {}
 
   start(): void {
     const ctx = this.ctx
@@ -188,6 +192,15 @@ export class OneBotRoute {
     if (event.message.chat.bot !== botId(this.config.selfId)) return await next()
     const { message, source } = event
     const { ref, key: chat } = message.chat
+    const quotePrefix = `${ref.id}:`
+    const quoteIdx = ref.type === 'group' ? message.key.lastIndexOf(quotePrefix) : -1
+    const quoteMessageId = quoteIdx !== -1 ? message.key.slice(quoteIdx + quotePrefix.length) : undefined
+    const groupId = ref.type === 'group' && ref.id.startsWith('group:') ? ref.id.slice('group:'.length) : undefined
+    const releaseGroupTurn = (): void => {
+      if (groupId !== undefined && quoteMessageId !== undefined) {
+        this.onGroupTurnFinished?.(groupId, quoteMessageId)
+      }
+    }
     const route = routeFor(this.config, ref, message.sender.id)
     if (this.closed || !route || message.sender.self
       || message.via !== 'platform' || message.thread !== undefined
@@ -195,14 +208,19 @@ export class OneBotRoute {
       || !source.writable
       || (source.users !== undefined && !source.users.includes(message.sender.id))
       || !source.chats?.includes(ref.id)) {
+      releaseGroupTurn()
       return { kind: 'ignored', reason: 'OneBot source or binding is not enabled.' }
     }
     const key = `${OWNER}:${this.config.selfId}:${ref.id}`
     const host = this.ctx.im.sessions
     const already = host.deliveredTo(key, message.key)
-    if (already) return { kind: 'handled', by: OWNER, sessions: [already] }
+    if (already) {
+      releaseGroupTurn()
+      return { kind: 'handled', by: OWNER, sessions: [already] }
+    }
     const known = host.get(key)
     if (known && !this.writable(known, chat)) {
+      releaseGroupTurn()
       return { kind: 'ignored', reason: 'OneBot session is bound elsewhere or not writable.' }
     }
     const { agentPreset, cwd, model, provider } = this.config
@@ -267,14 +285,12 @@ export class OneBotRoute {
       })
       await event.deliver(sessionId, { mode: 'followup', media: this.config.rhythm.visionEnabled })
       const reply = await promise
-      const quotePrefix = `${ref.id}:`
-      const quoteIdx = ref.type === 'group' ? message.key.lastIndexOf(quotePrefix) : -1
-      const quoteMessageId = quoteIdx !== -1 ? message.key.slice(quoteIdx + quotePrefix.length) : undefined
       if (reply && !this.closed) await this.publish(chat, message.key, sessionId, reply, quoteMessageId)
       return { kind: 'handled', by: OWNER, sessions: [sessionId] }
     } finally {
       clearTimeout(timeout)
       this.pending.delete(sessionId)
+      releaseGroupTurn()
     }
   }
 

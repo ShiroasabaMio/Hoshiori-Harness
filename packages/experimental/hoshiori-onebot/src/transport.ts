@@ -14,7 +14,8 @@ interface Request {
 }
 
 type Options = Pick<OneBotConfig, 'host' | 'port' | 'path' | 'selfId' | 'accessToken' | 'rpcTimeoutMs'>
-const MAX_FRAME_BYTES = 64 * 1024
+const MAX_EVENT_FRAME_BYTES = 64 * 1024
+const MAX_RPC_FRAME_BYTES = 8 * 1024 * 1024
 const MAX_PENDING_REQUESTS = 32
 const MAX_QUEUED_EVENTS = 64
 const fingerprint = (value: string): Buffer => createHash('sha256').update(value).digest()
@@ -47,7 +48,7 @@ export class ReverseWebSocket {
   async start(): Promise<number> {
     const token = this.verifier === undefined ? fingerprint(`Bearer ${this.options.accessToken}`) : Buffer.from(this.verifier, 'hex')
     const server = new WebSocketServer({
-      host: this.options.host, port: this.options.port, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false,
+      host: this.options.host, port: this.options.port, maxPayload: MAX_RPC_FRAME_BYTES, perMessageDeflate: false,
       verifyClient: ({ req }, done) => {
         const authorization = req.headers.authorization
         if (req.url !== this.options.path) return done(false, 404)
@@ -136,10 +137,23 @@ export class ReverseWebSocket {
     const connection = { socket, alive: true }
     this.current = connection
     socket.on('pong', () => { connection.alive = true })
-    socket.on('error', () => socket.terminate())
+    socket.on('error', (error: unknown) => {
+      const code = (error as { code?: unknown } | null)?.code
+      if (code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH') {
+        // Let ws finish transmitting its 1009 (Message Too Big) close frame instead of hard-terminating into 1006.
+        this.disconnect(connection)
+        return
+      }
+      socket.terminate()
+    })
     socket.once('close', () => this.disconnect(connection))
     socket.on('message', (data, binary) => {
       if (this.current !== connection || binary) return
+      const byteLength = Buffer.isBuffer(data)
+        ? data.length
+        : Array.isArray(data)
+          ? data.reduce((sum, chunk) => sum + chunk.length, 0)
+          : data.byteLength
       let frame: Record<string, unknown> | undefined
       try { frame = object(JSON.parse(data.toString())) } catch { return }
       if (!frame) return
@@ -151,6 +165,12 @@ export class ReverseWebSocket {
         else if (frame.status === 'failed' && typeof frame.retcode === 'number' && frame.retcode !== 0) {
           request.reject(new PlatformError('fatal', 'OneBot rejected the API request.', { code: frame.retcode, published: 'no' }))
         } else request.reject(new PlatformError('fatal', 'OneBot returned an invalid API receipt.'))
+        return
+      }
+      if (byteLength > MAX_EVENT_FRAME_BYTES) {
+        this.warn('OneBot inbound event exceeded 64 KiB frame limit. Closing client with 1009.')
+        socket.close(1009, 'Inbound event frame too large')
+        this.disconnect(connection)
         return
       }
       if (frame.post_type !== 'message' || accountId(frame.self_id) !== this.options.selfId) return
