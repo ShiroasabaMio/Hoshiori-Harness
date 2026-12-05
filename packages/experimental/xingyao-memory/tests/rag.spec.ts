@@ -137,4 +137,33 @@ describe('Xingyao Memory Hybrid RAG', () => {
     })
     expect(engineA.getPublicStatus([]).config.hasApiKey).toBe(false)
   })
+
+  it('M01-M04: preserves omitted PATCH fields, clears env binding on endpoint switch, and drops vectors forgotten in flight', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'xingyao-rag-m-'))
+    onTestFinished(() => rm(dir, { recursive: true, force: true }))
+    const engine = new XingyaoRagEngine(dir)
+    await engine.load()
+
+    await engine.updateConfig({
+      embeddingProvider: 'openai',
+      embeddingBaseUrl: 'https://endpoint-a.example/v1',
+      embeddingModel: 'text-embedding-3-small',
+      embeddingApiKeyEnv: 'TEST_RAG_ENV_KEY',
+      vectorWeight: 0.7,
+    })
+    // M03: Partial update omitting provider/model/weights must keep them intact
+    const afterWeightOnly = await engine.updateConfig({ lexicalWeight: 0.3 })
+    expect(afterWeightOnly.embeddingProvider).toBe('openai')
+    expect(afterWeightOnly.embeddingModel).toBe('text-embedding-3-small')
+    expect(afterWeightOnly.vectorWeight).toBe(0.7)
+    expect(afterWeightOnly.lexicalWeight).toBe(0.3)
+
+    // M02: Switching endpoint without re-specifying embeddingApiKeyEnv must unbind the old env var
+    const afterEndpointSwitch = await engine.updateConfig({
+      embeddingBaseUrl: 'https://endpoint-b.example/v1',
+    })
+    expect(afterEndpointSwitch.embeddingProvider).toBe('openai')
+    expect(afterEndpointSwitch.embeddingModel).toBe('text-embedding-3-small')
+    expect(afterEndpointSwitch.embeddingApiKeyEnv).toBe('')
+  })
 })

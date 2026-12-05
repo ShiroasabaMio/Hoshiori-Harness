@@ -4,7 +4,7 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
-import { access, mkdir, open, readFile } from 'node:fs/promises'
+import { mkdir, open, readFile, stat } from 'node:fs/promises'
 import { createConnection } from 'node:net'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -95,10 +95,16 @@ export async function spawnDetachedBridge(
   if (executable.length === 0) {
     throw new Error('请先配置协议端的可执行文件路径。')
   }
-  await access(executable)
+  const execStat = await stat(executable).catch(() => null)
+  if (!execStat || !execStat.isFile()) {
+    throw new Error(`协议端可执行文件不存在或不是有效文件：${executable}`)
+  }
 
   const cwd = config.workingDir.trim() || dirname(executable)
-  await access(cwd)
+  const cwdStat = await stat(cwd).catch(() => null)
+  if (!cwdStat || !cwdStat.isDirectory()) {
+    throw new Error(`协议端工作目录不存在或不是有效目录：${cwd}`)
+  }
 
   await mkdir(logsDir, { recursive: true })
   const day = new Date().toISOString().slice(0, 10).replace(/-/gu, '')
@@ -112,6 +118,18 @@ export async function spawnDetachedBridge(
       detached: true,
       windowsHide: true,
       stdio: ['ignore', handle.fd, handle.fd],
+    })
+    await new Promise<void>((resolveSpawn, rejectSpawn) => {
+      const onError = (err: Error): void => {
+        child.off('spawn', onSpawn)
+        rejectSpawn(err)
+      }
+      const onSpawn = (): void => {
+        child.off('error', onError)
+        resolveSpawn()
+      }
+      child.once('error', onError)
+      child.once('spawn', onSpawn)
     })
     const pid = child.pid ?? null
     child.unref()

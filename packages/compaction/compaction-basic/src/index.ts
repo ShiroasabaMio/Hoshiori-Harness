@@ -173,6 +173,7 @@ export class BasicCompactionEngine extends CompactionEngine {
   /** Resolved and validated compaction configuration. */
   config: ResolvedConfig
 
+  private readonly baseConfig: BasicCompactionConfig
   private readonly warnedPressureConfigTargets = new Set<string>()
   private readonly overflowRetries = new WeakMap<Agent, number>()
   private readonly overflowAgents = new WeakMap<Session, Agent>()
@@ -181,10 +182,16 @@ export class BasicCompactionEngine extends CompactionEngine {
 
   constructor(ctx: Context, config: BasicCompactionConfig = {}) {
     super(ctx)
+    this.baseConfig = { ...config }
     this.config = resolveConfig(config)
     const unsubscribePolicy = subscribeCompactionPolicyUpdates(ctx, (patch) => {
       try {
-        this.updateRuntimePolicy(patch)
+        if (patch === undefined) {
+          this.config = resolveConfig(this.baseConfig)
+          this.warnedPressureConfigTargets.clear()
+        } else {
+          this.updateRuntimePolicy(patch)
+        }
       } catch (error) {
         ctx.logger.warn('Ignoring invalid runtime compaction policy update: %s', String(error))
       }

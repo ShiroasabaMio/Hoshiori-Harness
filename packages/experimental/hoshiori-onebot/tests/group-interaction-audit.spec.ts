@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import { MessageDebouncer } from '../src/chat-rhythm.ts'
 import { decode } from '../src/protocol.ts'
 import { GroupContextBuffer } from '../src/group-buffer.ts'
-import { GroupReplyGate } from '../src/group-gate.ts'
+import { GROUP_READONLY_TOOL_ALLOWLIST, GroupReplyGate } from '../src/group-gate.ts'
 
 describe('QQ group interaction audit regressions (G01-G12)', () => {
   it('G08: decodes pure @bot, pure reply, and preserves valid text alongside malformed segments', () => {
@@ -94,5 +95,42 @@ describe('QQ group interaction audit regressions (G01-G12)', () => {
     const root = new Context()
     const child = root.extend()
     expect(child[Context.root]).toBe(root)
+  })
+
+  it('D03: MessageDebouncer serializes per-key flushes and deduplicates redelivered message IDs', async () => {
+    const delivered: string[] = []
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve })
+
+    const debouncer = new MessageDebouncer<{ id: string; text: string }>(
+      { windowMs: 10, maxWaitMs: 30, getItemId: item => item.id },
+      async (_key, items) => {
+        if (items[0]?.id === '1') await firstGate
+        delivered.push(items.map(i => i.text).join('|'))
+      },
+    )
+    debouncer.push('friend:1', { id: '1', text: 'old' })
+    debouncer.push('friend:1', { id: '1', text: 'old' }) // duplicate
+    debouncer.flush('friend:1')
+    debouncer.push('friend:1', { id: '2', text: 'new' })
+    debouncer.flush('friend:1')
+
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(delivered).toEqual([])
+    releaseFirst()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(delivered).toEqual(['old', 'new'])
+    debouncer.dispose()
+  })
+
+  it('Q01 & Q03: active reservation blocks concurrent over-limit bursts and im_members is removed', () => {
+    expect(GROUP_READONLY_TOOL_ALLOWLIST).not.toContain('im_members')
+    const gate = new GroupReplyGate({ mode: 'active', replyCooldownMs: 0, dailyReplyLimit: 1 })
+    const now = 1_700_000_000_000
+    expect(gate.shouldReply('g1', { text: 'msg1', now }).allowed).toBe(true)
+    const release = gate.reserveActive('g1')
+    expect(gate.shouldReply('g1', { text: 'msg2', now })).toEqual({ allowed: false, reason: 'daily-limit' })
+    release()
+    expect(gate.shouldReply('g1', { text: 'msg3', now }).allowed).toBe(true)
   })
 })

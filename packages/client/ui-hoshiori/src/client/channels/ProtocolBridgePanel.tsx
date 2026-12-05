@@ -64,9 +64,61 @@ function stateBadge(state: BridgeRuntimeState, port: number): { label: string; c
   }
 }
 
+function formatArgList(args: readonly string[]): string {
+  return args
+    .map(arg => (/[\s"']/u.test(arg) ? `"${arg.replace(/\\/gu, '\\\\').replace(/"/gu, '\\"')}"` : arg))
+    .join(' ')
+}
+
+function parseArgList(raw: string): string[] {
+  const result: string[] = []
+  let current = ''
+  let quote: '"' | "'" | null = null
+  let escaping = false
+  let hasToken = false
+  for (const ch of raw) {
+    if (escaping) {
+      current += ch
+      escaping = false
+      hasToken = true
+      continue
+    }
+    if (ch === '\\' && quote === '"') {
+      escaping = true
+      continue
+    }
+    if (quote !== null) {
+      if (ch === quote) quote = null
+      else {
+        current += ch
+        hasToken = true
+      }
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      hasToken = true
+      continue
+    }
+    if (/\s/u.test(ch)) {
+      if (hasToken) {
+        result.push(current)
+        current = ''
+        hasToken = false
+      }
+      continue
+    }
+    current += ch
+    hasToken = true
+  }
+  if (hasToken) result.push(current)
+  return result
+}
+
 export function ProtocolBridgePanel() {
   const [snapshot, setSnapshot] = useState<BridgeStatusSnapshot | null>(null)
   const [unavailable, setUnavailable] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [launching, setLaunching] = useState(false)
@@ -86,7 +138,7 @@ export function ProtocolBridgePanel() {
   const hydrateDraft = useCallback((cfg: BridgeProfileConfig) => {
     setLabel(cfg.label)
     setExecutable(cfg.executable)
-    setArgsText(cfg.args.join(' '))
+    setArgsText(formatArgList(cfg.args))
     setWorkingDir(cfg.workingDir)
     setProbeHost(cfg.probeHost)
     setProbePort(String(cfg.probePort))
@@ -96,6 +148,7 @@ export function ProtocolBridgePanel() {
   }, [])
 
   const loadStatus = useCallback(async (syncDraft: boolean) => {
+    setLoadError(null)
     try {
       const resp = await fetch(`${BRIDGE_BASE}/status`, { cache: 'no-store' })
       if (resp.status === 404) {
@@ -103,14 +156,17 @@ export function ProtocolBridgePanel() {
         setLoading(false)
         return
       }
-      const body = (await resp.json()) as BridgeApiEnvelope<BridgeStatusSnapshot>
-      if (resp.ok && body.ok && body.data) {
+      const body = (await resp.json().catch(() => null)) as BridgeApiEnvelope<BridgeStatusSnapshot> | null
+      if (resp.ok && body?.ok && body.data) {
         setSnapshot(body.data)
         setUnavailable(false)
+        setLoadError(null)
         if (syncDraft) hydrateDraft(body.data.config)
+      } else {
+        setLoadError(body?.error?.message ?? `读取协议端状态失败（HTTP ${resp.status}）`)
       }
-    } catch {
-      setUnavailable(true)
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : '读取协议端状态失败，请检查 Core 连接。')
     } finally {
       setLoading(false)
     }
@@ -153,10 +209,7 @@ export function ProtocolBridgePanel() {
     setSaving(true)
     setFeedback(null)
     try {
-      const args = argsText
-        .split(/\s+/u)
-        .map(item => item.trim())
-        .filter(item => item.length > 0)
+      const args = parseArgList(argsText)
       const resp = await fetch(`${BRIDGE_BASE}/config`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -219,7 +272,28 @@ export function ProtocolBridgePanel() {
     }
   }
 
-  if (unavailable || loading || !snapshot) return null
+  if (unavailable || loading) return null
+  if (!snapshot) {
+    return (
+      <section className={css.card} aria-label="协议端侦测与一键启动">
+        <div className={css.cardHeader}>
+          <div className={css.cardTitleGroup}>
+            <h3 className={css.cardTitle}>协议端侦测与一键启动（可插拔）</h3>
+            <p className={css.cardDescription}>{loadError ?? '暂时无法获取协议端状态。'}</p>
+          </div>
+          <div className={css.headerActions}>
+            <button
+              type="button"
+              className={css.buttonSecondary}
+              onClick={() => { void loadStatus(true) }}
+            >
+              重试
+            </button>
+          </div>
+        </div>
+      </section>
+    )
+  }
 
   const { probe, config, presets, recentLogs } = snapshot
   const badge = stateBadge(probe.state, config.probePort)

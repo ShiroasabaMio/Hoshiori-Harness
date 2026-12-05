@@ -133,11 +133,13 @@ function balanceSentences(sentences: readonly string[], maxBubbles: number): str
   return buckets.length > 0 ? buckets : [sentences.join('')]
 }
 
-export interface DebouncerOptions {
+export interface DebouncerOptions<T = unknown> {
   /** Idle window after the latest message before flushing (ms). */
   readonly windowMs: number
   /** Maximum wait from the first message in a burst before forced flush (ms). */
   readonly maxWaitMs: number
+  /** Optional item identifier extractor for per-key deduplication across redeliveries. */
+  readonly getItemId?: (item: T) => string
 }
 
 interface PendingBatch<T> {
@@ -146,34 +148,78 @@ interface PendingBatch<T> {
   maxTimer: ReturnType<typeof setTimeout> | undefined
 }
 
+const MAX_SEEN_IDS_PER_KEY = 512
+
 /**
  * Per-key burst debouncer that merges rapid consecutive QQ messages into one
- * batch before delivering them to the agent loop.
+ * batch before delivering them to the agent loop, preserving strict per-key
+ * flush order and deduplicating redelivered message IDs.
  */
 export class MessageDebouncer<T> {
   private readonly batches = new Map<string, PendingBatch<T>>()
+  private readonly chains = new Map<string, Promise<void>>()
+  private readonly seenIds = new Map<string, Set<string>>()
 
   constructor(
-    private readonly options: DebouncerOptions,
+    private readonly options: DebouncerOptions<T>,
     private readonly onFlush: (key: string, items: readonly T[]) => void | Promise<void>,
     private readonly onError?: (key: string, error: unknown) => void,
   ) {}
 
+  private rememberId(key: string, id: string): boolean {
+    let seen = this.seenIds.get(key)
+    if (seen === undefined) {
+      seen = new Set<string>()
+      this.seenIds.set(key, seen)
+    }
+    if (seen.has(id)) return false
+    seen.add(id)
+    if (seen.size > MAX_SEEN_IDS_PER_KEY) {
+      const oldest = seen.values().next().value
+      if (oldest !== undefined) seen.delete(oldest)
+    }
+    return true
+  }
+
   private invokeFlush(key: string, items: readonly T[]): void {
-    try {
-      const result = this.onFlush(key, items)
-      if (result !== undefined && typeof (result as Promise<void>).catch === 'function') {
-        void (result as Promise<void>).catch((error: unknown) => {
-          this.onError?.(key, error)
+    const run = (): Promise<void> | void => {
+      try {
+        const result = this.onFlush(key, items)
+        if (result !== undefined && typeof (result as Promise<void>).then === 'function') {
+          return (result as Promise<void>).catch((error: unknown) => {
+            this.onError?.(key, error)
+          })
+        }
+      } catch (error: unknown) {
+        this.onError?.(key, error)
+      }
+    }
+    const previous = this.chains.get(key)
+    if (previous === undefined) {
+      const pending = run()
+      if (pending !== undefined) {
+        this.chains.set(key, pending)
+        void pending.finally(() => {
+          if (this.chains.get(key) === pending) this.chains.delete(key)
         })
       }
-    } catch (error: unknown) {
-      this.onError?.(key, error)
+      return
     }
+    const next = previous.then(() => run())
+    this.chains.set(key, next)
+    void next.finally(() => {
+      if (this.chains.get(key) === next) {
+        this.chains.delete(key)
+      }
+    })
   }
 
   /** Enqueue an item under `key`. When `windowMs <= 0`, flushes immediately. */
   push(key: string, item: T): void {
+    const itemId = this.options.getItemId?.(item)
+    if (itemId !== undefined && !this.rememberId(key, itemId)) {
+      return
+    }
     if (this.options.windowMs <= 0) {
       this.invokeFlush(key, [item])
       return
@@ -211,5 +257,6 @@ export class MessageDebouncer<T> {
       if (batch.maxTimer !== undefined) clearTimeout(batch.maxTimer)
     }
     this.batches.clear()
+    this.seenIds.clear()
   }
 }

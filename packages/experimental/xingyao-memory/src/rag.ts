@@ -37,7 +37,17 @@ const persistedRagConfigSchema = z.strictObject({
 })
 
 export type XingyaoRagConfig = z.infer<typeof ragConfigFields>
-export const ragConfigPatchSchema = ragConfigFields.partial()
+export const ragConfigPatchSchema = z.strictObject({
+  lexicalEnabled: z.boolean().optional(),
+  embeddingProvider: z.enum(['none', 'voyage', 'openai', 'gemini']).optional(),
+  embeddingBaseUrl: z.string().trim().max(512).optional(),
+  embeddingModel: z.string().trim().max(128).optional(),
+  embeddingApiKeyEnv: z.string().trim().max(128).optional(),
+  embeddingApiKey: z.string().trim().max(512).optional(),
+  clearApiKey: z.boolean().optional(),
+  vectorWeight: z.number().min(0).max(1).optional(),
+  lexicalWeight: z.number().min(0).max(1).optional(),
+})
 export type XingyaoRagConfigPatch = z.infer<typeof ragConfigPatchSchema>
 
 export interface XingyaoRagPublicConfig {
@@ -209,6 +219,7 @@ export class XingyaoRagEngine {
   private config: XingyaoRagConfig = ragConfigFields.parse({})
   private boundSecret: { bindingKey: string; apiKey: string } | null = null
   private readonly vectors = new Map<string, VectorCacheEntry>()
+  private readonly removedVersions = new Map<string, number>()
   private readonly queryVectorCache = new Map<string, { vector: readonly number[]; cachedAt: number }>()
   private readonly configPath: string
   private readonly secretPath: string
@@ -358,12 +369,17 @@ export class XingyaoRagEngine {
     const nextBinding = normalizeEndpointKey(nextProvider, nextBaseUrl)
     const endpointChanged = prevBinding !== nextBinding
 
+    const nextEnvName = clean.embeddingApiKeyEnv !== undefined
+      ? clean.embeddingApiKeyEnv
+      : endpointChanged
+        ? ''
+        : this.config.embeddingApiKeyEnv
     const next: XingyaoRagConfig = {
       lexicalEnabled: clean.lexicalEnabled ?? this.config.lexicalEnabled,
       embeddingProvider: nextProvider,
       embeddingBaseUrl: nextBaseUrl,
       embeddingModel: clean.embeddingModel ?? this.config.embeddingModel,
-      embeddingApiKeyEnv: clean.embeddingApiKeyEnv ?? this.config.embeddingApiKeyEnv,
+      embeddingApiKeyEnv: nextEnvName,
       embeddingApiKey: '',
       vectorWeight: clean.vectorWeight ?? this.config.vectorWeight,
       lexicalWeight: clean.lexicalWeight ?? this.config.lexicalWeight,
@@ -397,7 +413,13 @@ export class XingyaoRagEngine {
 
   private effectiveApiKeyEnv(): string {
     if (this.config.embeddingProvider === 'none') return ''
-    return this.config.embeddingApiKeyEnv.trim() || DEFAULT_ENDPOINTS[this.config.embeddingProvider].env
+    const explicit = this.config.embeddingApiKeyEnv.trim()
+    if (explicit.length > 0) return explicit
+    const isCustomEndpoint = this.config.embeddingBaseUrl.trim().length > 0
+      && normalizeEndpointKey(this.config.embeddingProvider, this.config.embeddingBaseUrl)
+        !== normalizeEndpointKey(this.config.embeddingProvider, '')
+    if (isCustomEndpoint) return ''
+    return DEFAULT_ENDPOINTS[this.config.embeddingProvider].env
   }
 
   private resolveApiKey(): string | undefined {
@@ -409,7 +431,8 @@ export class XingyaoRagEngine {
   }
 
   private currentModelKey(): string {
-    return `${this.config.embeddingProvider}:${this.effectiveModel()}`
+    const endpoint = normalizeEndpointKey(this.config.embeddingProvider, this.config.embeddingBaseUrl)
+    return `${endpoint}:${this.effectiveModel()}`
   }
 
   isEmbeddingReady(): boolean {
@@ -510,7 +533,12 @@ export class XingyaoRagEngine {
     const modelKey = this.currentModelKey()
     const existing = this.vectors.get(record.id)
     if (existing && existing.hash === hash && existing.modelKey === modelKey) return false
+    const revBefore = this.removedVersions.get(record.id) ?? 0
     const vector = await this.embedText(`${record.content}${record.tags.length > 0 ? ` [${record.tags.join(', ')}]` : ''}`, 'document')
+    // M04: Abort write if the record was forgotten/removed or the active model changed while embedding was in flight.
+    if ((this.removedVersions.get(record.id) ?? 0) !== revBefore || this.currentModelKey() !== modelKey) {
+      return false
+    }
     const now = Date.now()
     this.vectors.set(record.id, { hash, modelKey, vector, updatedAt: now })
     this.lastIndexedAt = now
@@ -533,8 +561,12 @@ export class XingyaoRagEngine {
         skipped += 1
         continue
       }
+      const revBefore = this.removedVersions.get(record.id) ?? 0
       try {
         const vector = await this.embedText(`${record.content}${record.tags.length > 0 ? ` [${record.tags.join(', ')}]` : ''}`, 'document')
+        if ((this.removedVersions.get(record.id) ?? 0) !== revBefore || this.currentModelKey() !== modelKey) {
+          continue
+        }
         const now = Date.now()
         this.vectors.set(record.id, { hash, modelKey, vector, updatedAt: now })
         this.lastIndexedAt = now
@@ -547,8 +579,9 @@ export class XingyaoRagEngine {
     return { indexed, skipped, failed }
   }
 
-  /** Remove deleted memory's cached vector. */
+  /** Remove deleted memory's cached vector and bump tombstone version to cancel in-flight writes. */
   async removeVector(id: MemoryId): Promise<void> {
+    this.removedVersions.set(id, (this.removedVersions.get(id) ?? 0) + 1)
     if (this.vectors.delete(id)) {
       await this.persistVectors().catch(() => {})
     }

@@ -91,6 +91,11 @@ export class OneBotRoute {
         return await next()
       }
       if (isFriendDirect && this.config.rhythm.privateToolsEnabled) {
+        const friendUserId = record?.key.slice(`${OWNER}:${this.config.selfId}:friend:`.length) ?? ''
+        if (!this.isBoundOwnerFriend(friendUserId)) {
+          ctx.logger.warn('OneBot tool hard-deny: %s (%s) — non-owner friend cannot invoke tools', toolName, record?.key ?? 'friend')
+          return { kind: 'deny', reason: 'Tools are only enabled for the bound owner in direct QQ chat.' }
+        }
         if (toolName.startsWith('im_')) {
           ctx.logger.warn('OneBot tool hard-deny: %s (%s) — IM tool disabled in direct chat', toolName, record?.key ?? 'friend')
           return { kind: 'deny', reason: 'Tools are disabled for QQ conversations.' }
@@ -130,6 +135,24 @@ export class OneBotRoute {
 
   private owns(record: ImSessionRecord | undefined): boolean {
     return record?.owner === OWNER && record.key.startsWith(`${OWNER}:${this.config.selfId}:`)
+  }
+
+  private isBoundOwnerFriend(externalUserId: string): boolean {
+    if (!externalUserId) return false
+    let xingyao: {
+      resolveRelation?: (identity: { channel: string; accountId: string; externalUserId: string }) => { role?: string } | undefined
+    } | undefined
+    try {
+      xingyao = (this.ctx as unknown as { get?: (name: string) => unknown }).get?.('xingyao') as typeof xingyao
+    } catch {
+      xingyao = undefined
+    }
+    const relation = xingyao?.resolveRelation?.({
+      channel: 'onebot11',
+      accountId: this.config.selfId,
+      externalUserId,
+    })
+    return relation?.role === 'owner'
   }
 
   private observe(session: Session, event: SessionEvent): void {
@@ -183,7 +206,9 @@ export class OneBotRoute {
       return { kind: 'ignored', reason: 'OneBot session is bound elsewhere or not writable.' }
     }
     const { agentPreset, cwd, model, provider } = this.config
-    const allowPrivateTools = ref.type === 'direct' && this.config.rhythm.privateToolsEnabled
+    const allowPrivateTools = ref.type === 'direct'
+      && this.config.rhythm.privateToolsEnabled
+      && this.isBoundOwnerFriend(message.sender.id)
     const allowReviewedGroupTools = ref.type === 'group'
       && this.config.rhythm.groupJudgeProvider.trim().length > 0
       && this.config.rhythm.groupJudgeModel.trim().length > 0
@@ -300,10 +325,12 @@ export class OneBotRoute {
             if (this.closed) return
           }
           const operationId = i === 0 ? `${OWNER}:${id}:${input}` : `${OWNER}:${id}:${input}:b${i}`
-          const fragment = attachQuote && !quoteConsumed
-            ? [h('quote', { id: quoteMessageId }), h.text(bubble)]
-            : h.text(bubble)
-          if (attachQuote && !quoteConsumed) quoteConsumed = true
+          const shouldEmitReply = attachQuote && !quoteConsumed
+          if (shouldEmitReply) quoteConsumed = true
+          const markerNodes = isGroup && quoteMessageId !== undefined
+            ? [h('quote', { id: quoteMessageId, key: shouldEmitReply ? 'quote' : 'meta' })]
+            : []
+          const fragment = [...markerNodes, h.text(bubble)]
           const result = await this.ctx.im.send(chat, fragment, { session: id, operationId })
           if (result.status !== 'confirmed') this.ctx.logger.warn('OneBot reply status: %s.', result.status)
         }
@@ -313,9 +340,11 @@ export class OneBotRoute {
           await new Promise<void>((resolve) => { setTimeout(resolve, delayMs) })
           if (this.closed) return
         }
-        const memeFragment = attachQuote && !quoteConsumed
-          ? [h('quote', { id: quoteMessageId }), h('img', { src: memeDataUri })]
-          : h('img', { src: memeDataUri })
+        const shouldEmitReply = attachQuote && !quoteConsumed
+        const markerNodes = isGroup && quoteMessageId !== undefined
+          ? [h('quote', { id: quoteMessageId, key: shouldEmitReply ? 'quote' : 'meta' })]
+          : []
+        const memeFragment = [...markerNodes, h('img', { src: memeDataUri })]
         const memeResult = await this.ctx.im.send(chat, memeFragment, {
           session: id,
           operationId: `${OWNER}:${id}:${input}:meme`,

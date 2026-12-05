@@ -160,7 +160,7 @@ export function XingyaoSpacePage({
     setLoadingMemories(false)
     setMemoryError(!res.ok)
     setMemories(res.ok ? res.data : [])
-    loadedSections.current.memories = true
+    if (res.ok) loadedSections.current.memories = true
   }, [xingyaoApi])
 
   const loadRelations = useCallback(async () => {
@@ -170,14 +170,14 @@ export function XingyaoSpacePage({
     setLoadingRelations(false)
     setRelationError(!res.ok)
     setRelations(res.ok ? res.data : [])
-    loadedSections.current.relations = true
+    if (res.ok) loadedSections.current.relations = true
   }, [xingyaoApi])
 
   const loadFriends = useCallback(async () => {
     const res = await onebotApi.getFriends()
     if (!mountedRef.current) return
     setOnebotFriends(res.ok ? res.data.allowUserIds : [])
-    loadedSections.current.friends = true
+    if (res.ok) loadedSections.current.friends = true
   }, [onebotApi])
 
   const loadIdentityExtras = useCallback(async () => {
@@ -188,7 +188,9 @@ export function XingyaoSpacePage({
     if (!mountedRef.current) return
     setPersonaLibrary(personasRes?.ok ? personasRes.data : null)
     setSessionRoutes(routesRes?.ok ? routesRes.data.rules : [])
-    loadedSections.current.identityExtras = true
+    if ((personasRes === null || personasRes.ok) && (routesRes === null || routesRes.ok)) {
+      loadedSections.current.identityExtras = true
+    }
   }, [xingyaoApi])
 
   const loadMemorySettings = useCallback(async () => {
@@ -198,7 +200,7 @@ export function XingyaoSpacePage({
     if (!mountedRef.current) return
     setLoadingMemorySettings(false)
     setMemorySettings(res.ok ? res.data : null)
-    loadedSections.current.memorySettings = true
+    if (res.ok) loadedSections.current.memorySettings = true
   }, [xingyaoApi])
 
   /** Stage 1: Minimal shell bootstrap so the home stage becomes interactive immediately. */
@@ -279,9 +281,12 @@ export function XingyaoSpacePage({
     setChannelToggling(false)
     if (res.ok) {
       setOnebotStatus(res.data.runtime)
+      const pendingRestart = res.data.runtime.restartRequired === true
       setBanner({
         kind: 'success',
-        message: `${t('space.qqMasterSwitch')}：${t(enabled ? 'space.qqMasterOn' : 'space.qqMasterOff')}`,
+        message: pendingRestart
+          ? `${t('space.qqMasterSwitch')}：已保存为${enabled ? '开启' : '关闭'}，重启 Hoshiori Core 后生效`
+          : `${t('space.qqMasterSwitch')}：${t(enabled ? 'space.qqMasterOn' : 'space.qqMasterOff')}`,
       })
     } else {
       setBanner({ kind: 'error', message: `${res.error.message}（${res.error.code}）` })

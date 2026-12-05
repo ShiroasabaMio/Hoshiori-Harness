@@ -69,6 +69,7 @@ export class GroupReplyGate {
   private readonly botIdleResetMs: number
   private readonly counters = new Map<string, GroupCounter>()
   private readonly botCounters = new Map<string, BotCounter>()
+  private readonly activeReservations = new Map<string, number>()
 
   constructor(options: GroupReplyGateOptions = {}) {
     this.mode = options.mode ?? 'mention_only'
@@ -109,16 +110,35 @@ export class GroupReplyGate {
       return { allowed: false, reason: 'silent-listen' }
     }
     const counter = this.counters.get(groupId)
+    const pendingActive = this.activeReservations.get(groupId) ?? 0
     const today = localDayKey(now)
-    if (counter !== undefined) {
-      if (this.replyCooldownMs > 0 && now - counter.lastReplyAt < this.replyCooldownMs) {
+    const todayCount = counter !== undefined && counter.dayKey === today ? counter.dailyCount : 0
+    if (this.replyCooldownMs > 0) {
+      if (pendingActive > 0) return { allowed: false, reason: 'cooldown' }
+      if (counter !== undefined && now - counter.lastReplyAt < this.replyCooldownMs) {
         return { allowed: false, reason: 'cooldown' }
       }
-      if (counter.dayKey === today && this.dailyReplyLimit > 0 && counter.dailyCount >= this.dailyReplyLimit) {
-        return { allowed: false, reason: 'daily-limit' }
-      }
+    }
+    if (this.dailyReplyLimit > 0 && todayCount + pendingActive >= this.dailyReplyLimit) {
+      return { allowed: false, reason: 'daily-limit' }
     }
     return { allowed: true, reason: 'active' }
+  }
+
+  /**
+   * Reserve one in-flight active-mode reply slot for `groupId` while the turn is
+   * generating so concurrent ordinary messages cannot bypass cooldown or daily limits.
+   */
+  reserveActive(groupId: string): () => void {
+    this.activeReservations.set(groupId, (this.activeReservations.get(groupId) ?? 0) + 1)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      const current = this.activeReservations.get(groupId) ?? 0
+      if (current <= 1) this.activeReservations.delete(groupId)
+      else this.activeReservations.set(groupId, current - 1)
+    }
   }
 
   /** Record that the bot replied in `groupId` so cooldown, daily caps, and bot guards advance. */
@@ -243,7 +263,6 @@ export const GROUP_READONLY_TOOL_ALLOWLIST: readonly string[] = Object.freeze([
   'web_fetch',
   'im_read_image',
   'im_history',
-  'im_members',
 ])
 
 const GROUP_ALLOWLIST_SET = new Set<string>(GROUP_READONLY_TOOL_ALLOWLIST)

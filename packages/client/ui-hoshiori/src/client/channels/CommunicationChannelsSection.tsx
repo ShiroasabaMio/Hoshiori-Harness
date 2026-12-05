@@ -125,15 +125,18 @@ export function CommunicationChannelsSection({
   } | null>(null)
 
   const mountedRef = useRef(true)
+  const modelsRequestRef = useRef(0)
+  const dirCheckRequestRef = useRef(0)
   useEffect(() => {
     mountedRef.current = true
     return () => { mountedRef.current = false }
   }, [])
 
   const loadModelsForProvider = useCallback(async (providerId: string | null) => {
+    const reqId = ++modelsRequestRef.current
     setLoadingModels(true)
     const res = await api.getModels(providerId ?? undefined)
-    if (!mountedRef.current) return
+    if (!mountedRef.current || reqId !== modelsRequestRef.current) return
     setLoadingModels(false)
     if (res.ok) {
       setProviders(res.data.providers)
@@ -244,13 +247,19 @@ export function CommunicationChannelsSection({
   const updateBinding = (patch: Partial<OneBotAgentBindingConfig>): void => {
     setDraft(prev => (prev === null ? prev : { ...prev, agentBinding: { ...prev.agentBinding, ...patch } }))
     for (const key of Object.keys(patch)) clearFieldError(`agentBinding.${key}`)
-    if ('workingDirectory' in patch) setDirCheckResult(null)
+    if ('workingDirectory' in patch) {
+      dirCheckRequestRef.current += 1
+      setCheckingDir(false)
+      setDirCheckResult(null)
+    }
     setFeedback(null)
   }
 
   const handleSelectProvider = (providerId: string | null): void => {
     updateBinding({ provider: providerId, model: null })
     if (providerId === null) {
+      modelsRequestRef.current += 1
+      setLoadingModels(false)
       setModels([])
     } else {
       void loadModelsForProvider(providerId)
@@ -260,10 +269,11 @@ export function CommunicationChannelsSection({
   const handleCheckWorkingDirectory = async (): Promise<void> => {
     const dir = draft?.agentBinding.workingDirectory?.trim() ?? ''
     if (dir.length === 0) return
+    const reqId = ++dirCheckRequestRef.current
     setCheckingDir(true)
     setDirCheckResult(null)
     const res = await api.validateWorkingDirectory(dir)
-    if (!mountedRef.current) return
+    if (!mountedRef.current || reqId !== dirCheckRequestRef.current) return
     setCheckingDir(false)
     if (res.ok) {
       clearFieldError('agentBinding.workingDirectory')

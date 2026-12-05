@@ -69,15 +69,15 @@ describe('maxThresholdTokens and generic compaction extension points', () => {
     expect(first?.type === 'text' ? first.text : '').toContain('automatically generated checkpoint')
   })
 
-  it('propagates injected policy resolvers across root and child contexts', () => {
+  it('propagates injected policy resolvers across root and child contexts and resets on disposal', () => {
     const root = new Context()
     const child = root.extend()
     let maxThresholdTokens = 32_000
-    const received: number[] = []
+    const received: Array<number | undefined> = []
 
     const stopResolver = registerCompactionPolicyResolver(root, () => ({ maxThresholdTokens }))
     const stopSub = subscribeCompactionPolicyUpdates(child, (patch) => {
-      if (patch.maxThresholdTokens !== undefined) received.push(patch.maxThresholdTokens)
+      received.push(patch?.maxThresholdTokens)
     })
 
     expect(received).toEqual([32_000])
@@ -85,7 +85,8 @@ describe('maxThresholdTokens and generic compaction extension points', () => {
     notifyCompactionPolicyChanged(root)
     expect(received).toEqual([32_000, 48_000])
 
-    stopSub()
     stopResolver()
+    expect(received).toEqual([32_000, 48_000, undefined])
+    stopSub()
   })
 })

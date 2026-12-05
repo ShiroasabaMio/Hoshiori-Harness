@@ -22,7 +22,7 @@ export interface CompactionSummaryTemplate {
 /** Function returning a partial compaction policy override for the current runtime state. */
 export type CompactionPolicyResolver = () => Partial<BasicCompactionConfig> | undefined
 
-type PolicyListener = (patch: Partial<BasicCompactionConfig>) => void
+type PolicyListener = (patch: Partial<BasicCompactionConfig> | undefined) => void
 
 interface RootPolicyHub {
   readonly resolvers: Set<CompactionPolicyResolver>
@@ -110,19 +110,20 @@ export function registerCompactionPolicyResolver(
   notifyCompactionPolicyChanged(ctx)
   return () => {
     hub.resolvers.delete(resolver)
+    notifyCompactionPolicyChanged(ctx)
   }
 }
 
 /**
  * Re-evaluate registered policy resolvers on `ctx`'s root context and push the
- * merged snapshot to all subscribed compaction engines.
+ * merged snapshot (or `undefined` when all resolvers are unregistered) to all
+ * subscribed compaction engines.
  * @param ctx - Any Cordis context belonging to the target host root.
  */
 export function notifyCompactionPolicyChanged(ctx: Context): void {
   const hub = policyHubs.get(rootKey(ctx))
   if (hub === undefined) return
   const patch = collectPolicyPatch(hub)
-  if (patch === undefined) return
   for (const listener of hub.listeners) {
     listener(patch)
   }

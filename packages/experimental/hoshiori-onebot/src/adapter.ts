@@ -85,7 +85,11 @@ export class OneBot extends Bot<OneBotConfig> {
       botAccountIds: rhythm.botAccountIds,
     })
     this.debouncer = new MessageDebouncer<OneBotMessage>(
-      { windowMs: rhythm.privateBatchWindowMs, maxWaitMs: rhythm.privateBatchMaxMs },
+      {
+        windowMs: rhythm.privateBatchWindowMs,
+        maxWaitMs: rhythm.privateBatchMaxMs,
+        getItemId: item => item.messageId,
+      },
       async (_key, items) => { await this.emitBatch(items) },
     )
     this.transport = new ReverseWebSocket(config, event => this.receiveEvent(event),
@@ -179,28 +183,35 @@ export class OneBot extends Bot<OneBotConfig> {
         )
         if (!worthy) return
       }
-      this.rememberGroupTriggerSender(value.groupId, value.messageId, value.userId)
-      // If the speaker just sent an image in the last 60s and followed up with text, attach up to 2 recent images
-      let groupDispatchValue = valueWithQuoteImages
-      if ((groupDispatchValue.images?.length ?? 0) === 0 && this.config.rhythm.visionEnabled) {
-        const recentSenderImages = this.imageCache
-          .list(value.chatId, value.time)
-          .filter(img => img.senderId === value.userId && value.time - img.timestamp <= 60_000)
-          .slice(-2)
-          .map(img => ({
-            ...(img.file === undefined ? {} : { file: img.file }),
-            ...(img.url === undefined ? {} : { url: img.url }),
-            ...(img.summary === undefined ? {} : { summary: img.summary }),
-          }))
-        if (recentSenderImages.length > 0) {
-          groupDispatchValue = { ...groupDispatchValue, images: recentSenderImages }
+      const releaseActive = decision.reason === 'active'
+        ? this.groupGate.reserveActive(value.groupId)
+        : undefined
+      try {
+        this.rememberGroupTriggerSender(value.groupId, value.messageId, value.userId)
+        // If the speaker just sent an image in the last 60s and followed up with text, attach up to 2 recent images
+        let groupDispatchValue = valueWithQuoteImages
+        if ((groupDispatchValue.images?.length ?? 0) === 0 && this.config.rhythm.visionEnabled) {
+          const recentSenderImages = this.imageCache
+            .list(value.chatId, value.time)
+            .filter(img => img.senderId === value.userId && value.time - img.timestamp <= 60_000)
+            .slice(-2)
+            .map(img => ({
+              ...(img.file === undefined ? {} : { file: img.file }),
+              ...(img.url === undefined ? {} : { url: img.url }),
+              ...(img.summary === undefined ? {} : { summary: img.summary }),
+            }))
+          if (recentSenderImages.length > 0) {
+            groupDispatchValue = { ...groupDispatchValue, images: recentSenderImages }
+          }
         }
+        const speakerHeader = `[当前发言] ${value.senderName ?? value.userId}(${value.userId}): ${enrichedText}`
+        const outboundText = recentContext === undefined
+          ? speakerHeader
+          : `${recentContext}\n\n${speakerHeader}`
+        await this.dispatchToSatori(groupDispatchValue, outboundText)
+      } finally {
+        releaseActive?.()
       }
-      const speakerHeader = `[当前发言] ${value.senderName ?? value.userId}(${value.userId}): ${enrichedText}`
-      const outboundText = recentContext === undefined
-        ? speakerHeader
-        : `${recentContext}\n\n${speakerHeader}`
-      await this.dispatchToSatori(groupDispatchValue, outboundText)
       return
     }
     const enrichedValue = quotePrefix === undefined ? valueWithQuoteImages : { ...valueWithQuoteImages, text: enrichedText }
@@ -231,13 +242,23 @@ export class OneBot extends Bot<OneBotConfig> {
       if (data === undefined) return undefined
       // B4: Verify the fetched quoted message belongs to the same authorized chat and message type.
       if (value.source === 'group') {
-        if (data.message_type !== undefined && data.message_type !== 'group') return undefined
+        if (data.message_type !== 'group') return undefined
         const fetchedGroup = data.group_id !== undefined ? String(data.group_id).trim() : undefined
         if (fetchedGroup !== value.groupId) return undefined
       } else {
-        if (data.message_type !== undefined && data.message_type !== 'private') return undefined
+        if (data.message_type !== 'private') return undefined
         const fetchedUser = data.user_id !== undefined ? String(data.user_id).trim() : undefined
-        if (fetchedUser !== value.userId && fetchedUser !== this.selfId) return undefined
+        if (fetchedUser === value.userId) {
+          // Inbound DM from this exact contact.
+        } else if (fetchedUser === this.selfId) {
+          // Outbound DM from bot: must prove it was addressed to this exact contact.
+          const targetObj = object(data.target)
+          const rawRecipient = data.target_id ?? data.peer_id ?? targetObj?.user_id
+          const fetchedRecipient = rawRecipient !== undefined ? String(rawRecipient).trim() : undefined
+          if (fetchedRecipient !== value.userId) return undefined
+        } else {
+          return undefined
+        }
       }
       const sender = object(data.sender)
       const name = (typeof sender?.card === 'string' && sender.card.trim())
@@ -385,11 +406,15 @@ export class OneBot extends Bot<OneBotConfig> {
     const imageSegments: Array<{ type: string; data: Record<string, string> }> = []
     const textParts: string[] = []
     let quoteId: string | undefined
+    let triggerId: string | undefined
     const walkNodes = (nodes: readonly SatoriNode[]): void => {
       for (const node of nodes) {
         if (node.type === 'quote' && typeof node.attrs?.id === 'string') {
           const parsedQuote = messageId(node.attrs.id)
-          if (parsedQuote !== undefined && quoteId === undefined) quoteId = parsedQuote
+          if (parsedQuote !== undefined) {
+            if (triggerId === undefined) triggerId = parsedQuote
+            if (node.attrs.key !== 'meta' && quoteId === undefined) quoteId = parsedQuote
+          }
           continue
         }
         if (node.type === 'img' && typeof node.attrs?.src === 'string') {
@@ -417,7 +442,9 @@ export class OneBot extends Bot<OneBotConfig> {
     }
     const rootNodes = Array.isArray(content) ? (content as readonly SatoriNode[]) : [content as unknown as SatoriNode]
     walkNodes(rootNodes)
-    const text = (imageSegments.length > 0 || quoteId !== undefined) ? textParts.join('') : toText(content)
+    const text = (imageSegments.length > 0 || quoteId !== undefined || triggerId !== undefined)
+      ? textParts.join('')
+      : toText(content)
     if ((!text.trim() && imageSegments.length === 0) || Buffer.byteLength(text) > 8192) {
       throw new PlatformError('limit', 'OneBot reply is empty or exceeds the text limit.', { published: 'no' })
     }
@@ -435,14 +462,15 @@ export class OneBot extends Bot<OneBotConfig> {
     const time = Date.now()
     if (target.chat.type === 'group' && target.chat.id.startsWith('group:')) {
       const groupId = target.chat.id.slice('group:'.length)
-      const replyKey = quoteId !== undefined ? `${groupId}:${quoteId}` : `${groupId}:${id}`
+      const effectiveTrigger = triggerId ?? quoteId
+      const replyKey = effectiveTrigger !== undefined ? `${groupId}:${effectiveTrigger}` : `${groupId}:${id}`
       if (!this.countedGroupReplies.has(replyKey)) {
         this.countedGroupReplies.add(replyKey)
         if (this.countedGroupReplies.size > 256) {
           const oldest = this.countedGroupReplies.values().next().value
           if (oldest !== undefined) this.countedGroupReplies.delete(oldest)
         }
-        const triggerSenderId = quoteId !== undefined ? this.groupTriggerSenders.get(replyKey) : undefined
+        const triggerSenderId = effectiveTrigger !== undefined ? this.groupTriggerSenders.get(replyKey) : undefined
         this.groupGate.recordReply(groupId, time, triggerSenderId)
       }
       if (text.trim().length > 0) {
