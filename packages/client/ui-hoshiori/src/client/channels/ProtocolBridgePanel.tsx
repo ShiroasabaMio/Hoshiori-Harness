@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import clsx from 'clsx'
 import css from './CommunicationChannels.module.css'
+import { formatFriendlyErrorZh } from '../error-i18n.ts'
 
 type BridgePresetKind = 'snowluma' | 'napcat' | 'lagrange' | 'custom'
 type BridgeRuntimeState = 'online' | 'conflict' | 'offline' | 'unconfigured'
@@ -163,10 +164,10 @@ export function ProtocolBridgePanel() {
         setLoadError(null)
         if (syncDraft) hydrateDraft(body.data.config)
       } else {
-        setLoadError(body?.error?.message ?? `读取协议端状态失败（HTTP ${resp.status}）`)
+        setLoadError(formatFriendlyErrorZh(body?.error?.message, `读取协议端状态失败（HTTP ${resp.status}）`))
       }
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : '读取协议端状态失败，请检查 Core 连接。')
+      setLoadError(formatFriendlyErrorZh(error instanceof Error ? error.message : undefined, '读取协议端状态失败，请检查 Core 连接。'))
     } finally {
       setLoading(false)
     }

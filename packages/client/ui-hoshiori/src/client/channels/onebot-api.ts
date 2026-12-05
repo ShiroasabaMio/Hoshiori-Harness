@@ -3,6 +3,7 @@
  * Strictly follows `packages/experimental/hoshiori-onebot/SETTINGS_API.md`.
  * Uses same-origin owner session cookies; never persists or logs access tokens.
  */
+import { formatFriendlyErrorZh } from '../error-i18n.ts'
 
 export type OneBotHost = '127.0.0.1' | '::1'
 
@@ -344,7 +345,7 @@ async function requestJson<T>(
       error: {
         status: 0,
         code: 'NETWORK_ERROR',
-        message: err instanceof Error ? err.message : '无法连接到 Hoshiori 宿主服务。',
+        message: formatFriendlyErrorZh(err instanceof Error ? err.message : undefined, '无法连接到 Hoshiori 宿主服务。'),
         field: null,
       },
     }

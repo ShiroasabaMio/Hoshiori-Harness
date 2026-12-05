@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ModelOption, OneBotApiClient, ProviderOption } from '../channels/onebot-api.ts'
+import { formatFriendlyErrorZh } from '../error-i18n.ts'
 import type {
   XingyaoApiClient,
   XingyaoApiPingResult,
@@ -240,7 +241,7 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
         return [...map.values()].sort((a, b) => b.checkedAt - a.checkedAt)
       })
     } else {
-      setPingError(`${res.error.message}（${res.error.code}）`)
+      setPingError(`${formatFriendlyErrorZh(res.error.message)}（${res.error.code}）`)
     }
   }
 
@@ -587,7 +588,7 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
                   ok: item.ok,
                   ttftMs: item.ttftMs,
                   latencyMs: item.latencyMs,
-                  error: item.error,
+                  error: item.ok ? null : formatFriendlyErrorZh(item.error),
                 }))}
               />
               <div className={css.personaGrid}>
@@ -619,7 +620,7 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
                       )}
                     </div>
                     <p className={css.personaCardDesc}>
-                      {item.ok ? `返回预览：${item.preview}` : `错误：${item.error ?? '未知错误'}`}
+                      {item.ok ? `返回预览：${item.preview}` : `错误：${formatFriendlyErrorZh(item.error)}`}
                     </p>
                   </div>
                 ))}

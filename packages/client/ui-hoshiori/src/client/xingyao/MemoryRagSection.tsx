@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import channelCss from '../channels/CommunicationChannels.module.css'
+import { formatFriendlyErrorZh } from '../error-i18n.ts'
 
 export type EmbeddingProviderKind = 'none' | 'voyage' | 'openai' | 'gemini'
 
@@ -69,9 +70,9 @@ async function fetchRagJson<T>(init?: RequestInit): Promise<{ ok: true; data: T 
     })
     const body = await res.json() as { ok?: boolean; data?: T; error?: { message?: string } }
     if (body.ok === true && body.data !== undefined) return { ok: true, data: body.data }
-    return { ok: false, message: body.error?.message ?? `请求失败（HTTP ${res.status}）` }
+    return { ok: false, message: formatFriendlyErrorZh(body.error?.message, `请求失败（HTTP ${res.status}）`) }
   } catch (err) {
-    return { ok: false, message: err instanceof Error ? err.message : '无法连接到记忆 RAG 服务。' }
+    return { ok: false, message: formatFriendlyErrorZh(err instanceof Error ? err.message : undefined, '无法连接到记忆 RAG 服务。') }
   }
 }
 
@@ -168,7 +169,7 @@ export function MemoryRagSection() {
         message: `向量接口连通正常（${r.provider} / ${r.model}）· 维度 ${r.dimensions ?? '—'} · 耗时 ${r.latencyMs} ms`,
       })
     } else {
-      setBanner({ kind: 'error', message: `向量接口测试失败：${r.error ?? '未知错误'}` })
+      setBanner({ kind: 'error', message: `向量接口测试失败：${formatFriendlyErrorZh(r.error)}` })
     }
   }
 
