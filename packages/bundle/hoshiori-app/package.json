@@ -6,12 +6,24 @@
     "access": "public"
   },
   "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
   "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
   "files": [
-    "cordis.patch.yml"
+    "lib/index.js",
+    "cordis.patch.yml",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "license": "MIT",
   "dsh": {
@@ -31,6 +43,7 @@
     "@deepseek-ai/dsh-hoshiori-memes": "workspace:*",
     "@deepseek-ai/dsh-hoshiori-onebot": "workspace:*",
     "@deepseek-ai/dsh-hoshiori-onebot-bridge": "workspace:*",
+    "@deepseek-ai/dsh-hoshiori-web-search": "workspace:*",
     "@deepseek-ai/dsh-im": "workspace:*",
     "@deepseek-ai/dsh-persona": "workspace:*"
   }

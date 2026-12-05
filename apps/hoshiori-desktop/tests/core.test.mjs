@@ -41,7 +41,7 @@ async function fixture(t, message) {
     throw new Error(`Core gave no startup result. ${errors}`)
   })()
   child.stdin.write(`${JSON.stringify(message)}\n`)
-  return { child, exited, status, home }
+  return { child, exited, status, home, getErrors: () => errors }
 }
 
 function statusCode(url, headers) {
@@ -61,9 +61,10 @@ function statusCode(url, headers) {
 
 for (const shutdown of ['message', 'eof']) {
   test(`Core rejects anonymous owner operations and exits on ${shutdown}`, { timeout: 55_000 }, async (t) => {
-    const { child, exited, status, home } = await fixture(t, { protocol, type: 'start', host, secret })
+    const { child, exited, status, home, getErrors } = await fixture(t, { protocol, type: 'start', host, secret })
     const ready = await status
     assert.equal(ready.type, 'ready')
+    assert.ok(!getErrors().includes('did not activate'), `Unexpected inactive plugins:\n${getErrors()}`)
     const root = `http://${host}:${ready.port}`
     const upgrade = {
       connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13',

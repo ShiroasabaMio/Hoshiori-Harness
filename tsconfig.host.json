@@ -340,6 +340,7 @@
   "references": [
     { "path": "./packages/experimental/hoshiori-memes" },
     { "path": "./packages/experimental/hoshiori-onebot-bridge" },
+    { "path": "./packages/experimental/hoshiori-web-search" },
     { "path": "./packages/experimental/hoshiori-onebot" },
     { "path": "./packages/experimental/xingyao-core" },
     { "path": "./packages/experimental/xingyao-memory" },
@@ -715,6 +716,7 @@
     { "path": "./apps/plugin-market-generator" },
     { "path": "./packages/shared-texture/shared-texture/tsconfig.host.json" },
     { "path": "./apps/desktop-host" },
-    { "path": "./apps/desktop/tsconfig.host.json" }
+    { "path": "./apps/desktop/tsconfig.host.json" },
+    { "path": "./packages/bundle/hoshiori-app" }
   ]
 }

@@ -1,17 +1,41 @@
 /** The private Windows launcher starts this DSH profile over inherited pipes. */
 import { mkdir } from 'node:fs/promises'
 import { request } from 'node:http'
-import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot'
+import {
+  initProfile,
+  loadLayeredEnv,
+  loadProfileDirectory,
+  readProfileManifest,
+  reportSkippedBundles,
+  resolveProfileDir,
+  writeProfileBundles,
+} from '@deepseek-ai/dsh-app-boot'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 import { fileURLToPath } from 'node:url'
 
-const require = createRequire(import.meta.url)
-const hoshioriAppPatch = require.resolve('@deepseek-ai/dsh-hoshiori-app/cordis.patch.yml')
+const HOSHIORI_BUNDLES = [
+  '@deepseek-ai/dsh-base',
+  '@deepseek-ai/dsh-web-app',
+  '@deepseek-ai/dsh-hoshiori-app',
+]
+const installAnchor = fileURLToPath(new URL('./package.json', import.meta.url))
+
+function prepareHoshioriProfile() {
+  const profileDir = resolveProfileDir('web', resolveDshHome())
+  initProfile(profileDir, HOSHIORI_BUNDLES)
+  const manifest = readProfileManifest('hoshiori', profileDir)
+  const bundles = manifest.dsh?.profile?.bundles ?? []
+  if (!bundles.includes('@deepseek-ai/dsh-hoshiori-app')) {
+    writeProfileBundles(profileDir, manifest, [...bundles, '@deepseek-ai/dsh-hoshiori-app'])
+  }
+  const profile = loadProfileDirectory('hoshiori', profileDir, installAnchor)
+  reportSkippedBundles('hoshiori', profile)
+  return profile
+}
 
 const protocol = 'hoshiori-core/1'
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity })
@@ -58,11 +82,12 @@ try {
     await stop()
   }
   void watchParent().catch(() => { void stop() })
+  const profile = prepareHoshioriProfile()
   const application = await runProfile({
     profile: 'web',
+    resolvedProfile: { profile, installAnchor },
     environment: loadLayeredEnv('hoshiori'),
     patchFiles: [
-      hoshioriAppPatch,
       fileURLToPath(new URL('./desktop.patch.yml', import.meta.url)),
     ],
     args: ['--no-open', '--host', start.host],

@@ -1,5 +1,29 @@
 # Hoshiori 更新日志
 
+## v0.3.0（2026-12-05）
+
+### 全新星昼 / 星夜双模式视觉与瑞士 12 栏主页
+- **瑞士 12 栏统一首页与三构图立绘舞台**：重构星昼（伴随模式）与星夜（工作模式）首页布局，新增精修「星织」同接笔破框星角矢量字标（`BrandWordmark`）与三构图平面立绘舞台（`PortraitStage`，默认每 12 秒自动轮换「整理卡片 / 掌心托星 / 侧身理袖」，支持手动切换、暂停、页面隐藏暂停与 `prefers-reduced-motion` 适配；5 张立绘与装饰素材由 4.68 MB 压缩至 579 KB）。
+- **星夜工作模式全子页暗色统一**：覆写工作模式下局部语义表面与文字 Token，消除切子页白底闪白与对比度失真；统一 `<Switch>` 控件、修复记忆页 RAG 锚点跳转与 BM25 通栏排版、为诊断分布条补齐彩色图例。
+- **常见接口与网络报错中文翻译**：新增客户端报错翻译层（`error-i18n.ts`），把 API 延迟测试、RAG 向量测试、协议端与通道中的 17 类常见英文底层错误（如流式 JSON 截断、401/402/403/404/429/5xx、超时、断流、DNS/TLS 错误）转为可操作的中文提示并保留简短原文。
+
+### 产品层彻底解耦（`ui-hoshiori` / `compaction-basic` / `hoshiori-app`）
+- **通用前端包清零产品名插槽**：将 `hoshiori.*` 槽位与 `OperationsSchedule` 从 `ui-layout` / `ui-schedule` 迁回独立包 `@deepseek-ai/dsh-client-ui-hoshiori`，移除 `AppFrame` 硬编码产品顶栏，禁用产品插件后原版 DSH 界面可干净独立启动。
+- **上游压缩引擎通用化**：拆掉 `compaction-basic` 对 `xingyaoMemory` 的反向依赖，改为基于 `ctx[Context.root]` 的通用策略解析器与摘要模板注册扩展点（彻底修复新建会话 `cannot get property "root" without inject` 报错，并支持热卸载恢复静态配置）。
+- **独立产品 Bundle（`packages/bundle/hoshiori-app`）**：将星瑶后端、IM/OneBot、表情包、协议端管理、第三方联网搜索、QQ preset 与 `ui-hoshiori` 迁入独立 `@deepseek-ai/dsh-hoshiori-app`，`web-app` 恢复为纯原版 DSH。
+- **可插拔第三方联网搜索（`@deepseek-ai/dsh-hoshiori-web-search`）**：新增独立搜索提供方插件，接入 DSH 原生 `web_search` 能力，内置 **Tavily / 博查（Bocha）/ Brave / Serper / Exa / SearXNG / 自定义兼容接口** 7 套配置，支持端点绑定独立密文存储与一键测试搜索（入口：星瑶空间 → 模块与能力 / 设置 → 插件 → Web 搜索）。
+
+### QQ 群聊/私聊全链路加固（34/34 隔离端到端实测通过）
+- **QQ 看图与 TUN Fake-IP 彻底打通**：修复群聊工具注册表调用 `tools.getAll()`、投递启用 `media: visionEnabled`、对齐 IM 提示词；`transport.ts` 拆分 8 MiB RPC 帧上限与 64 KiB 入站事件上限（超限以标准 `1009` 优雅关闭可重连）；新增 QQ 官方 HTTPS 图床在 Clash/Mihomo TUN Fake-IP（`198.18.0.0/15`）下的精准直拉兜底（不放开 `media.source.internal`，零削弱 SSRF 防线）；补充本地图 `realpath` 与真实魔数校验。
+- **群聊交互、引用与配额修透**：修复纯 `@`/纯引用/坏段丢整条消息、无判官防乱插话、引用历史不误触发唤醒词、按触发消息绑定出站引用防多人串人、关引用时零 `reply` 且表情包不重复引用、主动模式预留贯穿完整回合防止并发穿透冷却/日限额、撤掉未实现的 `im_members`、群缓冲存储上限放宽至 100 条 / 240 分钟并强化群聊多发言人归因。
+- **私聊与记忆隐私防线**：私聊工具开关严格校验 `xingyao` 绑定 `role === 'owner'`；私聊引用机器人自发消息严格校验收件人归属；私聊合批按会话串行并按消息 ID 去重；禁止不同群或群与私聊共用同一 `relationId`；RAG 修复向量缓存键纳入端点、切换端点同步解绑环境变量凭据、局部 PATCH 不再重置省略字段、遗忘期间墓碑防旧向量回写。
+
+### Windows 桌面壳层与协议端稳定性
+- **协议端真正脱离 Core 存活**：Tauri Job Object 启用 `JOB_OBJECT_LIMIT_BREAKAWAY_OK`，Windows 协议端通过 WMI `Win32_Process.Create` 脱离进程树拉起，重启 Core 或退出客户端不再误杀 SnowLuma；修复工作目录校验与未捕获 `error` 导致 Core 退出的问题，并新增端口 HTTP 身份探测防误判占用。
+- **客户端外链与托盘退出**：放行 `https://` 外链与本机 `127.0.0.1` / `localhost` 协议端 WebUI 链接走系统默认浏览器打开；封死托盘退出的极端竞态；大厅 QQ 总开关在 `restartRequired` 时如实提示待重启，并修复设置页供应商/目录校验竞态、参数空格拆分、面板首屏报错空白与懒加载失败不重试问题。
+
+---
+
 ## v0.2.2（2026-12-05）
 
 ### 前端产品层解耦（`ui-hoshiori`）

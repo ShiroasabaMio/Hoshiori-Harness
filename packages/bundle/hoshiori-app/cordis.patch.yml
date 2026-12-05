@@ -65,6 +65,10 @@
       name: '@deepseek-ai/dsh-hoshiori-onebot-bridge'
       config: {}
 
+    - id: hoshiori-web-search
+      name: '@deepseek-ai/dsh-hoshiori-web-search'
+      config: {}
+
     - id: hoshiori-onebot
       name: '@deepseek-ai/dsh-hoshiori-onebot'
       inject:

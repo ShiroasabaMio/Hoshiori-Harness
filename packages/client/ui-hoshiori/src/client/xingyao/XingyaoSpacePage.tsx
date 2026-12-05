@@ -31,6 +31,7 @@ import {
 } from './xingyao-api.ts'
 import { IdentityEditorPanel } from './IdentityEditorPanel.tsx'
 import { DiagnosticsPanel } from './DiagnosticsPanel.tsx'
+import { WebSearchSettingsPanel } from './WebSearchSettingsPanel.tsx'
 import { MemePacksPanel } from './MemePacksPanel.tsx'
 import { MemorySettingsPanel } from './MemorySettingsPanel.tsx'
 import { MemoryVaultPanel } from './MemoryVaultPanel.tsx'
@@ -672,18 +673,21 @@ export function XingyaoSpacePage({
         )}
 
         {activeTab === 'modules' && (
-          <div className={css.consoleGrid}>
-            <section className={css.consoleZone}>
-              <h2>{t('space.modules')}</h2>
-              {loading && <p className={css.runtimeNotice} role="status">{t('space.loading')}</p>}
-              {status !== null && !loading && (status.modules.length === 0
-                ? <p className={css.runtimeNotice}>{t('space.moduleEmpty')}</p>
-                : <ul className={css.moduleList}>{status.modules.map(module => <li key={module}>{module}</li>)}</ul>)}
-            </section>
-            <section className={css.consoleZone}>
-              <h2>{t('space.runtimeStatus')}</h2>
-              <CoreReadout t={t} core={status} loading={loading} channel={onebotStatus?.state} />
-            </section>
+          <div style={{ display: 'grid', gap: '20px' }}>
+            <WebSearchSettingsPanel />
+            <div className={css.consoleGrid}>
+              <section className={css.consoleZone}>
+                <h2>{t('space.modules')}</h2>
+                {loading && <p className={css.runtimeNotice} role="status">{t('space.loading')}</p>}
+                {status !== null && !loading && (status.modules.length === 0
+                  ? <p className={css.runtimeNotice}>{t('space.moduleEmpty')}</p>
+                  : <ul className={css.moduleList}>{status.modules.map(module => <li key={module}>{module}</li>)}</ul>)}
+              </section>
+              <section className={css.consoleZone}>
+                <h2>{t('space.runtimeStatus')}</h2>
+                <CoreReadout t={t} core={status} loading={loading} channel={onebotStatus?.state} />
+              </section>
+            </div>
           </div>
         )}
       </div>
