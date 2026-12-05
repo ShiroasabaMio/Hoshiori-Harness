@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { XingyaoSpacePage } from '../src/client/xingyao/XingyaoSpacePage.tsx'
-import { zh, type SettingsKey } from '../src/client/locales.ts'
+import { zh, type HoshioriKey } from '../src/client/locales.ts'
 import { createSpaceStore } from '../src/client/xingyao/space-store.ts'
 import type { XingyaoApiClient, XingyaoIdentity, XingyaoMemory, XingyaoRelation } from '../src/client/xingyao/xingyao-api.ts'
 import type { OneBotApiClient } from '../src/client/channels/onebot-api.ts'
@@ -158,7 +158,7 @@ describe('XingyaoSpacePage', () => {
     const schedules = createSnapshotStore(true)
 
     const props = {
-      t: (key: SettingsKey, params: Record<string, unknown> = {}) => Object.entries(params)
+      t: (key: HoshioriKey, params: Record<string, unknown> = {}) => Object.entries(params)
         .reduce((label, [name, value]) => label.replaceAll(`{${name}}`, String(value)), zh[key]),
       returnToChat,
       desktop: false,

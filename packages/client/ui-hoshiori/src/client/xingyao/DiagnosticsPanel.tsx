@@ -22,7 +22,7 @@ import channelCss from '../channels/CommunicationChannels.module.css'
 import css from './XingyaoSpace.module.css'
 
 export interface DiagnosticsPanelProps {
-  t?: PropsLocale<'settings'>['t']
+  t?: PropsLocale<'hoshiori'>['t']
   xingyaoApi: XingyaoApiClient
   onebotApi: OneBotApiClient
 }

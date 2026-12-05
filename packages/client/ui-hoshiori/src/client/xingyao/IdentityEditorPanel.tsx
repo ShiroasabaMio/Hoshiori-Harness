@@ -15,7 +15,7 @@ import { SessionRoutesSection } from './SessionRoutesSection.tsx'
 import channelCss from '../channels/CommunicationChannels.module.css'
 import css from './XingyaoSpace.module.css'
 
-export interface IdentityEditorPanelProps extends PropsLocale<'settings'> {
+export interface IdentityEditorPanelProps extends PropsLocale<'hoshiori'> {
   identity: XingyaoIdentity
   personaLibrary?: XingyaoPersonaLibrary | null | undefined
   sessionRoutes?: readonly XingyaoSessionOverrideRule[] | undefined

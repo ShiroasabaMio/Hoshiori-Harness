@@ -7,7 +7,7 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { SettingsKey } from '../locales.ts'
+import type { HoshioriKey } from '../locales.ts'
 import { createSpaceStore } from './space-store.ts'
 import { DesktopWorkspaceBar, type DesktopWorkspaceInjected } from './DesktopWorkspaceBar.tsx'
 import {
@@ -29,8 +29,8 @@ const SCHEDULE_PANEL_ID = 'schedules' as MainPanelId
  */
 export function registerHoshioriWorkspace(
   ctx: ClientContext,
-  t: (key: SettingsKey) => string,
-  localeNamespace: 'settings',
+  t: (key: HoshioriKey) => string,
+  localeNamespace: 'hoshiori',
 ): void {
   const desktop = '__HOSHIORI_DESKTOP__' in globalThis
   const handle = createSpaceStore()

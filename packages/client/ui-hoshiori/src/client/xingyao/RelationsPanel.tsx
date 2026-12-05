@@ -10,9 +10,9 @@ import type {
 } from './xingyao-api.ts'
 import channelCss from '../channels/CommunicationChannels.module.css'
 import css from './XingyaoSpace.module.css'
-import type { SettingsKey } from '../locales.ts'
+import type { HoshioriKey } from '../locales.ts'
 
-export interface RelationsPanelProps extends PropsLocale<'settings'> {
+export interface RelationsPanelProps extends PropsLocale<'hoshiori'> {
   relations: readonly XingyaoRelation[]
   onebotFriends: readonly string[]
   onebotSelfId: string | null
@@ -26,7 +26,7 @@ const ROLE_LABELS: Record<XingyaoRole, string> = {
   guest: '访客 (guest)',
 }
 
-const CHANNEL_LABELS: Record<XingyaoChannel, SettingsKey> = {
+const CHANNEL_LABELS: Record<XingyaoChannel, HoshioriKey> = {
   web: 'space.channelLocal',
   onebot11: 'space.channelQQ',
   schedule: 'space.channelSchedule',

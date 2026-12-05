@@ -16,9 +16,9 @@ import type {
 } from './xingyao-api.ts'
 import channelCss from '../channels/CommunicationChannels.module.css'
 import css from './XingyaoSpace.module.css'
-import type { SettingsKey } from '../locales.ts'
+import type { HoshioriKey } from '../locales.ts'
 
-export interface MemoryVaultPanelProps extends PropsLocale<'settings'> {
+export interface MemoryVaultPanelProps extends PropsLocale<'hoshiori'> {
   memories: readonly XingyaoMemory[]
   loading: boolean
   saving: boolean
@@ -30,13 +30,13 @@ export interface MemoryVaultPanelProps extends PropsLocale<'settings'> {
   onDeleteMemory: (id: string, revision: number) => Promise<void>
 }
 
-const SCOPE_LABELS: Record<MemoryScope, SettingsKey> = {
+const SCOPE_LABELS: Record<MemoryScope, HoshioriKey> = {
   owner: 'space.memoryOwner',
   global: 'space.memoryGlobal',
   relation: 'space.memoryRelation',
 }
 
-const KIND_LABELS: Record<MemoryKind, SettingsKey> = {
+const KIND_LABELS: Record<MemoryKind, HoshioriKey> = {
   semantic: 'space.memorySemantic',
   episodic: 'space.memoryEpisodic',
   procedural: 'space.memoryProcedural',

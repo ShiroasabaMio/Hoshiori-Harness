@@ -15,11 +15,11 @@ export interface DesktopWorkspaceInjected {
   hooks: { scheduleAvailable: HostObservable<boolean> }
 }
 
-type DesktopWorkspaceProps = PropsRuntime<'shell.header'> & PropsLocale<'settings'>
+type DesktopWorkspaceProps = PropsRuntime<'shell.header'> & PropsLocale<'hoshiori'>
   & PropsStore<ReturnType<typeof createSpaceStore>> & InjectFace<DesktopWorkspaceInjected>
 
 /** @param props - Mode controls with a locale and one transient selection. */
-export function SpaceModeSwitch({ mode, setMode, t }: PropsLocale<'settings'> & {
+export function SpaceModeSwitch({ mode, setMode, t }: PropsLocale<'hoshiori'> & {
   mode: SpaceMode
   setMode: (mode: SpaceMode) => void
 }) {

@@ -1,9 +1,7 @@
 /** Shell chrome and General-nav dictionaries; feature rows own their copy. */
-import { spaceEn, spaceZh } from './xingyao/space-copy.ts'
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
-  ...spaceZh,
   'desktop.channel.title': '更新渠道',
   'desktop.channel.description': '正式版适合日常使用；开发版可提前体验新功能，但可能不稳定。',
   'desktop.channel.stable': '正式版',
@@ -57,8 +55,6 @@ export const zh = {
   'openDocument': '打开配置文件',
   'openDocument.error': '无法打开配置文件',
   'general.nav': '通用设置',
-  'channels.nav': '通信渠道',
-  'xingyao.nav': '星瑶空间',
   'general.group.general': '常规',
   'general.group.display': '会话偏好',
   'general.group.interaction': '交互与快捷键',
@@ -88,7 +84,6 @@ export type SettingsKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
-  ...spaceEn,
   'desktop.channel.title': 'Update channel',
   'desktop.channel.description': 'Stable is suitable for everyday use. Development offers early access to new features but may be unstable.',
   'desktop.channel.stable': 'Stable',
@@ -142,8 +137,6 @@ export const en = {
   'openDocument': 'Open configuration file',
   'openDocument.error': 'Could not open configuration file',
   'general.nav': 'General',
-  'channels.nav': 'Communication Channels',
-  'xingyao.nav': 'Xingyao Space',
   'general.group.general': 'Preferences',
   'general.group.display': 'Chat experience',
   'general.group.interaction': 'Interaction and shortcuts',
@@ -170,7 +163,6 @@ export const en = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
-  ...spaceEn,
   'desktop.channel.title': '更新チャンネル',
   'desktop.channel.description': '安定版は日常的な使用に適しています。開発版では新機能をいち早く試せますが、不安定な場合があります。',
   'desktop.channel.stable': '安定版',
@@ -224,8 +216,6 @@ export const ja = {
   'openDocument': '設定ファイルを開く',
   'openDocument.error': '設定ファイルを開けませんでした',
   'general.nav': '一般',
-  'channels.nav': '通信チャネル',
-  'xingyao.nav': '星瑶スペース',
   'general.group.general': '環境設定',
   'general.group.display': 'チャット体験',
   'general.group.interaction': '操作とキーボードショートカット',
@@ -252,7 +242,6 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
-  ...spaceEn,
   'desktop.channel.title': 'Canal de actualizaciones',
   'desktop.channel.description': 'Estable es adecuado para el uso diario. Desarrollo permite probar nuevas funciones antes, pero puede ser inestable.',
   'desktop.channel.stable': 'Estable',
@@ -306,8 +295,6 @@ export const es = {
   'openDocument': 'Abrir archivo de configuración',
   'openDocument.error': 'No se pudo abrir el archivo de configuración',
   'general.nav': 'General',
-  'channels.nav': 'Communication Channels',
-  'xingyao.nav': 'Xingyao Space',
   'general.group.general': 'Preferencias',
   'general.group.display': 'Experiencia de chat',
   'general.group.interaction': 'Interacción y atajos de teclado',
@@ -334,7 +321,6 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
-  ...spaceEn,
   'desktop.channel.title': 'Canal de mise à jour',
   'desktop.channel.description': 'Stable convient à un usage quotidien. Développement permet de découvrir les nouveautés en avance, mais peut être instable.',
   'desktop.channel.stable': 'Stable',
@@ -388,8 +374,6 @@ export const fr = {
   'openDocument': 'Ouvrir le fichier de configuration',
   'openDocument.error': "Impossible d'ouvrir le fichier de configuration",
   'general.nav': 'Général',
-  'channels.nav': 'Canaux de communication',
-  'xingyao.nav': 'Espace Xingyao',
   'general.group.general': 'Préférences',
   'general.group.display': 'Expérience de chat',
   'general.group.interaction': 'Interaction et raccourcis clavier',
@@ -416,7 +400,6 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
-  ...spaceEn,
   'desktop.channel.title': 'Update-Kanal',
   'desktop.channel.description': 'Stabil eignet sich für den Alltag. Entwicklung bietet frühzeitigen Zugang zu neuen Funktionen, kann aber instabil sein.',
   'desktop.channel.stable': 'Stabil',
@@ -470,8 +453,6 @@ export const de = {
   'openDocument': 'Konfigurationsdatei öffnen',
   'openDocument.error': 'Die Konfigurationsdatei konnte nicht geöffnet werden',
   'general.nav': 'Allgemein',
-  'channels.nav': 'Kommunikationskanäle',
-  'xingyao.nav': 'Xingyao-Bereich',
   'general.group.general': 'Voreinstellungen',
   'general.group.display': 'Chat-Erlebnis',
   'general.group.interaction': 'Interaktion und Tastaturkürzel',
@@ -498,7 +479,6 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
-  ...spaceEn,
   'desktop.channel.title': 'Канал обновлений',
   'desktop.channel.description': 'Стабильный канал подходит для повседневного использования. Канал разработки позволяет раньше попробовать новые функции, но может быть нестабильным.',
   'desktop.channel.stable': 'Стабильный',
@@ -552,8 +532,6 @@ export const ru = {
   'openDocument': 'Открыть файл конфигурации',
   'openDocument.error': 'Не удалось открыть файл конфигурации',
   'general.nav': 'Общие',
-  'channels.nav': 'Каналы связи',
-  'xingyao.nav': 'Пространство Xingyao',
   'general.group.general': 'Предпочтения',
   'general.group.display': 'Работа с чатом',
   'general.group.interaction': 'Взаимодействие и сочетания клавиш',
@@ -580,7 +558,6 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
-  ...spaceEn,
   'desktop.channel.title': 'Canal de atualização',
   'desktop.channel.description': 'Estável é adequado para o uso diário. Desenvolvimento oferece acesso antecipado a novos recursos, mas pode ser instável.',
   'desktop.channel.stable': 'Estável',
@@ -634,8 +611,6 @@ export const pt = {
   'openDocument': 'Abra o arquivo de configuração',
   'openDocument.error': 'Não foi possível abrir o arquivo de configuração',
   'general.nav': 'Geral',
-  'channels.nav': 'Canais de comunicação',
-  'xingyao.nav': 'Espaço Xingyao',
   'general.group.general': 'Preferências',
   'general.group.display': 'Experiência de chat',
   'general.group.interaction': 'Interação e atalhos de teclado',

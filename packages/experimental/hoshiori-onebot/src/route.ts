@@ -82,6 +82,11 @@ export class OneBotRoute {
         ctx.logger.warn('OneBot tool hard-deny: %s (%s) — outbound IM tools disabled', toolName, record?.key ?? 'qq')
         return { kind: 'deny', reason: 'Tools are disabled for direct IM reply; write your reply as normal text.' }
       }
+      // Always permit read-only `im_read_image` when vision is enabled so Xingyao can see received QQ images
+      // in both private chats and group chats without being blocked by IM-tool denies or slow Layer-2 LLM review.
+      if (toolName === 'im_read_image' && this.config.rhythm.visionEnabled) {
+        return await next()
+      }
       if (isFriendDirect && this.config.rhythm.privateToolsEnabled) {
         if (toolName.startsWith('im_')) {
           ctx.logger.warn('OneBot tool hard-deny: %s (%s) — IM tool disabled in direct chat', toolName, record?.key ?? 'friend')
@@ -183,11 +188,14 @@ export class OneBotRoute {
       ((this.ctx as unknown as { tools?: { list?: () => ReadonlyArray<{ name: string }> } }).tools?.list?.() ?? [])
         .map(tool => tool.name),
     )
+    const visionOnlyAllow = this.config.rhythm.visionEnabled
+      ? ['im_read_image'].filter(name => knownToolNames.has(name))
+      : []
     const restrict = allowPrivateTools
       ? { deny: ['im_send', 'im_reply', 'im_send_file'].filter(name => knownToolNames.size === 0 || knownToolNames.has(name)) }
       : allowReviewedGroupTools
         ? { allow: [...GROUP_READONLY_TOOL_ALLOWLIST].filter(name => knownToolNames.has(name)) }
-        : { allow: [] }
+        : { allow: visionOnlyAllow }
     const { sessionId } = await host.ensure({
       key,
       owner: OWNER,

@@ -37,7 +37,7 @@ import { MemoryVaultPanel } from './MemoryVaultPanel.tsx'
 import { RelationsPanel } from './RelationsPanel.tsx'
 import channelCss from '../channels/CommunicationChannels.module.css'
 import css from './XingyaoSpace.module.css'
-import type { SettingsKey } from '../locales.ts'
+import type { HoshioriKey } from '../locales.ts'
 import { CoreReadout, LivingHome, OperationsHome } from './SpaceHome.tsx'
 import type { createSpaceStore, XingyaoTabId } from './space-store.ts'
 import { SpaceModeSwitch } from './DesktopWorkspaceBar.tsx'
@@ -56,7 +56,7 @@ export interface XingyaoSpaceInjected {
 }
 
 export type XingyaoSpacePageProps =
-  PropsRuntime<'main'> & PropsLocale<'settings'> & InjectFace<XingyaoSpaceInjected>
+  PropsRuntime<'main'> & PropsLocale<'hoshiori'> & InjectFace<XingyaoSpaceInjected>
   & PropsRenderSlots<'hoshiori.operations.schedule'>
   & PropsStore<ReturnType<typeof createSpaceStore>>
 
@@ -65,7 +65,7 @@ export function XingyaoPanelIcon({ size = 16 }: { size?: number | undefined }) {
   return <HoshioriEmblem size={size} />
 }
 
-const tabs: readonly { id: XingyaoTabId; label: SettingsKey }[] = [
+const tabs: readonly { id: XingyaoTabId; label: HoshioriKey }[] = [
   { id: 'overview', label: 'space.overview' },
   { id: 'identity', label: 'space.identity' },
   { id: 'memory', label: 'space.memory' },
@@ -76,7 +76,7 @@ const tabs: readonly { id: XingyaoTabId; label: SettingsKey }[] = [
   { id: 'modules', label: 'space.modules' },
 ]
 const initialMemoryQuery: XingyaoMemoryQuery = { includeArchived: false }
-const detailCopy: Record<Exclude<XingyaoTabId, 'overview'>, { title: SettingsKey; hint: SettingsKey }> = {
+const detailCopy: Record<Exclude<XingyaoTabId, 'overview'>, { title: HoshioriKey; hint: HoshioriKey }> = {
   identity: { title: 'space.identity', hint: 'space.profileHint' },
   memory: { title: 'space.memory', hint: 'space.memoryHint' },
   relations: { title: 'space.relations', hint: 'space.relationsHint' },

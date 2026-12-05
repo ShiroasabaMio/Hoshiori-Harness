@@ -81,6 +81,17 @@ export async function apply(ctx: Context, config: OneBotConfig): Promise<void> {
     remember(listenFailed ? 'LISTEN_FAILED' : 'STARTUP_FAILED', listenFailed
       ? 'OneBot could not bind its configured address and port.' : 'OneBot could not start with the current profile and settings.')
   }
+  ctx.inject(['systemPrompt'], (scoped) => {
+    scoped.systemPrompt.section({
+      name: 'hoshiori:onebot-vision',
+      order: 68,
+      interpolate: false,
+      text: () => [
+        '【QQ 图片查看规则】',
+        '当收到的 QQ 私聊或群聊消息中包含 `[图片 #编号]`（例如 `[图片 #12.1]`）且画面未直接附带时，先调用 `im_read_image`（传入对应 `id`）查看图片后再回复，不要在未调用工具前直接说看不到图片。',
+      ].join('\n'),
+    })
+  })
   ctx.inject(['connection'], (scoped) => {
     registerSettingsApi(scoped, scoped.connection, settings, (saved) => {
       const live = bot?.runtimeStatus() ?? { listening: false, connected: false, selfId: null, lastMessageAt: null }

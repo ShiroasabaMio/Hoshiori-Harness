@@ -52,7 +52,7 @@ export interface CommunicationChannelsInjected {
 }
 
 export type CommunicationChannelsSectionProps =
-  PropsRuntime<'settings.section'> & PropsLocale<'settings'> & CommunicationChannelsInjected
+  PropsRuntime<'settings.section'> & PropsLocale<'hoshiori'> & CommunicationChannelsInjected
 
 /** Navigation icon registered into `settings.section.icon` for `communication-channels`. */
 export function CommunicationChannelsIcon() {

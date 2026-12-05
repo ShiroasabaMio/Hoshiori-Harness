@@ -1,3 +1,5 @@
+import { readFile, stat } from 'node:fs/promises'
+import { extname } from 'node:path'
 import { Bot, PlatformError, createRenderReport, h, normalize, toText } from '@deepseek-ai/cordis-plugin-im-core'
 import type { Context, Fragment, SendResult, Target } from '@deepseek-ai/cordis-plugin-im-core'
 import { MessageDebouncer } from './chat-rhythm.ts'
@@ -249,6 +251,25 @@ export class OneBot extends Bot<OneBotConfig> {
       if (typeof data.base64 === 'string' && data.base64.trim().length > 0) {
         const b64 = data.base64.trim()
         return b64.startsWith('data:image/') ? b64 : `data:image/png;base64,${b64}`
+      }
+      if (typeof data.file === 'string' && data.file.trim().length > 0) {
+        const localPath = data.file.trim()
+        const ext = extname(localPath).toLowerCase()
+        const mimeByExt: Record<string, string> = {
+          '.png': 'image/png',
+          '.jpg': 'image/jpeg',
+          '.jpeg': 'image/jpeg',
+          '.webp': 'image/webp',
+          '.gif': 'image/gif',
+        }
+        const mime = mimeByExt[ext]
+        if (mime !== undefined) {
+          const info = await stat(localPath)
+          if (info.isFile() && info.size > 0 && info.size <= 5 * 1024 * 1024) {
+            const bytes = await readFile(localPath)
+            return `data:${mime};base64,${bytes.toString('base64')}`
+          }
+        }
       }
       return undefined
     } catch {

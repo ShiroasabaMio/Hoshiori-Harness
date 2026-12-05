@@ -2,12 +2,12 @@
 import { HoshioriEmblem, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RuntimeState } from '../channels/onebot-api.ts'
-import type { SettingsKey } from '../locales.ts'
+import type { HoshioriKey } from '../locales.ts'
 import type { XingyaoTabId } from './space-store.ts'
 import type { XingyaoStatus } from './xingyao-api.ts'
 import css from './XingyaoSpace.module.css'
 
-type HomeProps = PropsLocale<'settings'> & PropsRenderSlots<'hoshiori.operations.schedule'> & {
+type HomeProps = PropsLocale<'hoshiori'> & PropsRenderSlots<'hoshiori.operations.schedule'> & {
   desktop: boolean
   core: XingyaoStatus | null
   coreError: boolean
@@ -24,7 +24,7 @@ type HomeProps = PropsLocale<'settings'> & PropsRenderSlots<'hoshiori.operations
   openSchedules: () => void
 }
 
-const channelLabels: Record<RuntimeState, SettingsKey> = {
+const channelLabels: Record<RuntimeState, HoshioriKey> = {
   connected: 'space.connected',
   disabled: 'space.disabled',
   listening: 'space.listening',
@@ -32,7 +32,7 @@ const channelLabels: Record<RuntimeState, SettingsKey> = {
 }
 
 /** @param props - Latest Core snapshot and channel state. */
-export function CoreReadout({ t, core, loading, channel, compact = false, onOpenDiagnostics }: PropsLocale<'settings'> & {
+export function CoreReadout({ t, core, loading, channel, compact = false, onOpenDiagnostics }: PropsLocale<'hoshiori'> & {
   core: XingyaoStatus | null
   loading: boolean
   channel: RuntimeState | undefined

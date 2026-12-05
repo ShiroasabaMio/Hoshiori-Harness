@@ -139,6 +139,7 @@
         http: im
       config:
         sources: []
+        maxInputBytes: 8388608
 
     - id: xingyao-core
       name: '@deepseek-ai/dsh-experimental-xingyao-core'
@@ -437,6 +438,9 @@
 
     - id: ui-settings-general
       name: '@deepseek-ai/dsh-client-ui-settings-general'
+
+    - id: ui-hoshiori
+      name: '@deepseek-ai/dsh-client-ui-hoshiori'
 
     - id: remote-connection
       name: '@deepseek-ai/dsh-client-remote-connection'
