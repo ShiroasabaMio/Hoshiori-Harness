@@ -109,4 +109,24 @@ describe('HoshioriOneBotBridgeService', () => {
     expect(sanitizeBridgeLogLine('accessToken=my_secret_token_99')).toBe('accessToken=***')
     expect(sanitizeBridgeLogLine('Authorization: Bearer abcdef123456')).toBe('Authorization: Bearer ***')
   })
+
+  it('C07: reports conflict when probePort is occupied by a non-HTTP service', async () => {
+    const bridgeDir = await tempDir()
+    const ctx = new Context()
+    await ctx.plugin(HoshioriOneBotBridgeService, {
+      bridgeDir,
+      probePort: async () => true,
+      probeHttp: async () => false,
+      detectProcesses: async () => [],
+    })
+    try {
+      const bridge = ctx.get('hoshioriOneBotBridge')
+      if (!bridge) throw new Error('bridge not registered')
+      const status = await bridge.getStatus()
+      expect(status.probe.state).toBe('conflict')
+      expect(status.probe.conflictProcesses[0]).toContain('占用')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
 })

@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-connection'
 import { registerOneBotBridgeApi } from './api.ts'
 import {
   detectRunningProcesses,
+  probeHttpEndpoint,
   probeTcpPort,
   readBridgeLogTail,
   spawnDetachedBridge,
@@ -68,6 +69,8 @@ export interface HoshioriOneBotBridgeConfig {
   readonly bridgeDir?: string
   /** Optional custom port probe for testing. */
   readonly probePort?: (host: string, port: number) => Promise<boolean>
+  /** Optional custom HTTP identity probe for testing. */
+  readonly probeHttp?: (url: string) => Promise<boolean>
   /** Optional custom process conflict detector for testing. */
   readonly detectProcesses?: (names: readonly string[]) => Promise<readonly string[]>
   /** Optional custom detached spawner for testing. */
@@ -87,6 +90,7 @@ export default class HoshioriOneBotBridgeService extends Service {
 
   private readonly store: BridgeConfigStore
   private readonly probePortFn: (host: string, port: number) => Promise<boolean>
+  private readonly probeHttpFn: ((url: string) => Promise<boolean>) | undefined
   private readonly detectProcessesFn: (names: readonly string[]) => Promise<readonly string[]>
   private readonly spawnClientFn: (config: BridgeProfileConfig, logsDir: string) => Promise<DetachedLaunchOutcome>
   private readonly launchWaitMs: number
@@ -99,6 +103,7 @@ export default class HoshioriOneBotBridgeService extends Service {
     const rootDir = config.bridgeDir?.trim() || join(baseHome, 'onebot-bridge')
     this.store = new BridgeConfigStore(rootDir)
     this.probePortFn = config.probePort ?? probeTcpPort
+    this.probeHttpFn = config.probeHttp ?? (config.probePort === undefined ? probeHttpEndpoint : undefined)
     this.detectProcessesFn = config.detectProcesses ?? detectRunningProcesses
     this.spawnClientFn = config.spawnClient ?? spawnDetachedBridge
     this.launchWaitMs = config.launchWaitMs ?? 8000
@@ -120,6 +125,18 @@ export default class HoshioriOneBotBridgeService extends Service {
     const config = this.store.getConfig()
     const portListening = await this.probePortFn(config.probeHost, config.probePort)
     if (portListening) {
+      const webUiUrl = config.webUiUrl.trim()
+      if (webUiUrl.length > 0 && this.probeHttpFn !== undefined) {
+        const httpOk = await this.probeHttpFn(webUiUrl)
+        if (!httpOk) {
+          return Object.freeze({
+            state: 'conflict',
+            portListening: true,
+            conflictProcesses: Object.freeze([`端口 ${config.probePort} 已被非协议端服务占用`]),
+            checkedAt: Date.now(),
+          })
+        }
+      }
       return Object.freeze({
         state: 'online',
         portListening: true,

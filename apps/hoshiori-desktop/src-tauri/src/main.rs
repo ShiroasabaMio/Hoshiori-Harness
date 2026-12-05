@@ -272,7 +272,17 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 .as_ref()
                 .is_some_and(|core| webview::matches_core(url, core))
         })
-        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .on_new_window(|url, _| {
+            let is_https = url.scheme() == "https";
+            let is_loopback_http = url.scheme() == "http"
+                && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+            if is_https || is_loopback_http {
+                let _ = std::process::Command::new("rundll32.exe")
+                    .args(["url.dll,FileProtocolHandler", url.as_str()])
+                    .spawn();
+            }
+            NewWindowResponse::Deny
+        })
         .build()?;
     let close_window = window.clone();
     window.on_window_event(move |event| {
@@ -293,6 +303,14 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 .current_stop
                 .lock()
                 .expect("core stop handle") = Some(stop_tx);
+            // Re-check after publishing stop_tx so a concurrent tray quit cannot be missed.
+            if app.state::<Desktop>().quitting.load(Ordering::Acquire) {
+                *app.state::<Desktop>()
+                    .current_stop
+                    .lock()
+                    .expect("core stop handle") = None;
+                break;
+            }
 
             let result = runtime(&app)
                 .map_err(io::Error::other)

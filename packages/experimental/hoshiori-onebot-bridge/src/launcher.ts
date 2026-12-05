@@ -5,6 +5,7 @@
 
 import { execFile, spawn } from 'node:child_process'
 import { mkdir, open, readFile, stat } from 'node:fs/promises'
+import { request as httpRequest } from 'node:http'
 import { createConnection } from 'node:net'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -37,6 +38,35 @@ export function probeTcpPort(host: string, port: number, timeoutMs: number = 400
     socket.once('connect', () => finish(true))
     socket.once('timeout', () => finish(false))
     socket.once('error', () => finish(false))
+  })
+}
+
+/**
+ * Verify that a loopback WebUI endpoint actually responds with a valid HTTP
+ * status line rather than an unrelated raw TCP service occupying the port.
+ */
+export function probeHttpEndpoint(url: string, timeoutMs: number = 800): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      resolve(ok)
+    }
+    try {
+      const req = httpRequest(url, { method: 'GET', timeout: timeoutMs }, (res) => {
+        res.resume()
+        finish(typeof res.statusCode === 'number' && res.statusCode >= 100 && res.statusCode < 600)
+      })
+      req.on('timeout', () => {
+        req.destroy()
+        finish(false)
+      })
+      req.on('error', () => finish(false))
+      req.end()
+    } catch {
+      finish(false)
+    }
   })
 }
 
@@ -83,6 +113,55 @@ export interface DetachedLaunchOutcome {
   readonly logFile: string
 }
 
+/** Quote a Windows command-line argument safely for WMI Win32_Process.Create. */
+function quoteWindowsArg(arg: string): string {
+  if (arg.length > 0 && !/[\s"]/u.test(arg)) return arg
+  return `"${arg.replace(/(\\*)"/gu, '$1$1\\"').replace(/(\\+)$/gu, '$1$1')}"`
+}
+
+/**
+ * On Windows, launch via WMI Win32_Process.Create so the protocol bridge lives
+ * completely outside Hoshiori Core's Job Object and survives Core restarts/exits.
+ */
+async function spawnWindowsBreakaway(
+  executable: string,
+  args: readonly string[],
+  cwd: string,
+): Promise<number | null> {
+  const commandLine = [executable, ...args].map(quoteWindowsArg).join(' ')
+  const psScript = [
+    '$ErrorActionPreference = "Stop"',
+    '$startup = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly',
+    '$res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{',
+    '  CommandLine = $env:HOSHIORI_BRIDGE_CMD',
+    '  CurrentDirectory = $env:HOSHIORI_BRIDGE_CWD',
+    '  ProcessStartupInformation = $startup',
+    '}',
+    'Write-Output "$($res.ReturnValue):$($res.ProcessId)"',
+  ].join('\n')
+  const { stdout } = await execFileAsync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', psScript],
+    {
+      timeout: 8_000,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        HOSHIORI_BRIDGE_CMD: commandLine,
+        HOSHIORI_BRIDGE_CWD: cwd,
+      },
+    },
+  )
+  const match = /^(\d+):(\d+)$/u.exec(stdout.trim())
+  if (!match) throw new Error(`WMI 启动返回格式异常：${stdout.trim()}`)
+  const returnCode = Number(match[1])
+  const pid = Number(match[2])
+  if (returnCode !== 0) {
+    throw new Error(`WMI 启动协议端失败（ReturnValue=${returnCode}）`)
+  }
+  return Number.isInteger(pid) && pid > 0 ? pid : null
+}
+
 /**
  * Spawn the configured protocol client completely detached from the Hoshiori Core process
  * so it stays alive across Core restarts and never pops up a console window on Windows.
@@ -113,6 +192,11 @@ export async function spawnDetachedBridge(
   try {
     const header = `\n[${new Date().toISOString()}] [hoshiori-bridge] launching ${config.label}: ${executable}\n`
     await handle.write(header)
+    if (process.platform === 'win32') {
+      const pid = await spawnWindowsBreakaway(executable, config.args, cwd)
+      await handle.write(`[${new Date().toISOString()}] [hoshiori-bridge] detached via WMI (pid=${pid ?? 'unknown'})\n`)
+      return { pid, logFile }
+    }
     const child = spawn(executable, [...config.args], {
       cwd,
       detached: true,
