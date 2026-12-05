@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { extname, resolve, sep } from 'node:path'
@@ -16,6 +17,72 @@ export function botId(selfId: string): string { return `onebot11:${selfId}` }
 function isHttpUrl(url: string | undefined): url is string {
   if (url === undefined) return false
   return /^https?:\/\/\S+$/iu.test(url)
+}
+
+const OFFICIAL_QQ_CDN_HOST_RE = /(?:^|\.)(?:nt\.qq\.com\.cn|qpic\.cn|qlogo\.cn)$/iu
+
+function isOfficialQqCdnUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    return parsed.protocol === 'https:' && OFFICIAL_QQ_CDN_HOST_RE.test(parsed.hostname)
+  } catch {
+    return false
+  }
+}
+
+function isFakeIpV4(address: string): boolean {
+  const parts = address.split('.').map(Number)
+  return parts.length === 4 && parts[0] === 198 && (parts[1] === 18 || parts[1] === 19)
+}
+
+function detectImageMime(bytes: Buffer, contentType: string | null): string | undefined {
+  const normalized = contentType?.split(';')[0]?.trim().toLowerCase()
+  const candidates = [
+    ...(normalized && normalized.startsWith('image/') ? [normalized] : []),
+    'image/png',
+    'image/jpeg',
+    'image/gif',
+    'image/webp',
+  ]
+  for (const mime of candidates) {
+    if (hasImageMagicBytes(bytes, mime)) return mime
+  }
+  return undefined
+}
+
+async function resolveFakeIpQqCdnUrl(rawUrl: string): Promise<string> {
+  if (!isOfficialQqCdnUrl(rawUrl)) return rawUrl
+  try {
+    const parsed = new URL(rawUrl)
+    const records = await lookup(parsed.hostname, { all: true })
+    if (!records.some(record => record.family === 4 && isFakeIpV4(record.address))) {
+      return rawUrl
+    }
+    let current = rawUrl
+    for (let hop = 0; hop <= 2; hop += 1) {
+      if (!isOfficialQqCdnUrl(current)) return rawUrl
+      const res = await fetch(current, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15_000),
+      })
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get('location')
+        if (!loc) return rawUrl
+        current = new URL(loc, current).toString()
+        continue
+      }
+      if (!res.ok) return rawUrl
+      const buf = Buffer.from(await res.arrayBuffer())
+      if (buf.length === 0 || buf.length > 5 * 1024 * 1024) return rawUrl
+      const mime = detectImageMime(buf, res.headers.get('content-type'))
+      if (mime === undefined) return rawUrl
+      return `data:${mime};base64,${buf.toString('base64')}`
+    }
+    return rawUrl
+  } catch {
+    return rawUrl
+  }
 }
 
 const SENSITIVE_PATH_SEGMENT_RE = /(?:^|[\\/])(?:\.ssh|\.aws|\.gnupg|\.env|credentials|cat_memory|猫猫记忆|system32)(?:$|[\\/])/iu
@@ -333,13 +400,13 @@ export class OneBot extends Bot<OneBotConfig> {
   private async resolveImageSrc(image: OneBotImageSegment): Promise<string | undefined> {
     const rawUrl = image.url?.trim()
     if (rawUrl !== undefined && rawUrl.startsWith('data:image/')) return rawUrl
-    if (isHttpUrl(rawUrl)) return rawUrl
+    if (isHttpUrl(rawUrl)) return await resolveFakeIpQqCdnUrl(rawUrl)
     if (typeof image.file !== 'string' || image.file.trim().length === 0) return undefined
     try {
       const data = object(await this.transport.request('get_image', { file: image.file.trim() }))
       if (data === undefined) return undefined
       if (typeof data.url === 'string' && isHttpUrl(data.url.trim())) {
-        return data.url.trim()
+        return await resolveFakeIpQqCdnUrl(data.url.trim())
       }
       if (typeof data.base64 === 'string' && data.base64.trim().length > 0) {
         const b64 = data.base64.trim()
