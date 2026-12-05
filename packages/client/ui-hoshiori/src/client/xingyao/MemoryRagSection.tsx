@@ -220,14 +220,20 @@ export function MemoryRagSection() {
         </div>
       </div>
 
-      <div className={channelCss.formGrid}>
+      <div className={channelCss.toggleRow}>
+        <div className={channelCss.toggleInfo}>
+          <span className={channelCss.toggleTitle}>启用本地中文 BM25 话题相关性召回（0ms 兜底）</span>
+          <span className={channelCss.toggleDesc}>未配置外部 Embedding 或网络异常时自动无感降级到本地关键词召回。</span>
+        </div>
         <Switch
           checked={lexicalEnabled}
           disabled={busy}
           label="启用本地中文 BM25 话题相关性召回（0ms 兜底）"
           onChange={(checked) => { setLexicalEnabled(checked) }}
         />
+      </div>
 
+      <div className={channelCss.formGrid}>
         <label className={channelCss.field} htmlFor="rag-provider">
           <span className={channelCss.label}>向量模型服务（Embedding Provider）</span>
           <select

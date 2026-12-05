@@ -39,7 +39,7 @@ import channelCss from '../channels/CommunicationChannels.module.css'
 import css from './XingyaoSpace.module.css'
 import type { HoshioriKey } from '../locales.ts'
 import { CoreReadout, LivingHome, OperationsHome } from './SpaceHome.tsx'
-import type { createSpaceStore, XingyaoTabId } from './space-store.ts'
+import type { createSpaceStore, MemorySubTabId, XingyaoTabId } from './space-store.ts'
 import { SpaceModeSwitch } from './DesktopWorkspaceBar.tsx'
 
 export interface XingyaoSpaceInjected {
@@ -285,7 +285,7 @@ export function XingyaoSpacePage({
       setBanner({
         kind: 'success',
         message: pendingRestart
-          ? `${t('space.qqMasterSwitch')}：已保存为${enabled ? '开启' : '关闭'}，重启 Hoshiori Core 后生效`
+          ? `${t('space.qqMasterSwitch')}：${t('space.restartBannerSaved', { state: t(enabled ? 'space.stateEnabled' : 'space.stateDisabled') })}`
           : `${t('space.qqMasterSwitch')}：${t(enabled ? 'space.qqMasterOn' : 'space.qqMasterOff')}`,
       })
     } else {
@@ -463,10 +463,12 @@ export function XingyaoSpacePage({
     [relations],
   )
 
-  const selectTab = (tab: XingyaoTabId) => {
+  const selectTab = (tab: XingyaoTabId, nextMemorySubTab?: MemorySubTabId) => {
     actions.setTab(tab)
+    if (nextMemorySubTab !== undefined) actions.setMemorySubTab(nextMemorySubTab)
     setBanner(null)
   }
+  const latestMemoryExcerpt = memories[0]?.content.trim() || undefined
   let panelError: string | null = null
   if (activeTab === 'identity' && profileError) panelError = t('space.profileError')
   else if (activeTab === 'memory' && memoryError) panelError = t('space.memoryError')
@@ -549,9 +551,12 @@ export function XingyaoSpacePage({
             core={status}
             coreError={loadError !== null}
             loading={loading}
+            memoryExcerpt={latestMemoryExcerpt}
             channel={onebotStatus?.state}
             channelEnabled={onebotStatus?.enabled ?? false}
             channelToggling={channelToggling}
+            channelRestartRequired={onebotStatus?.restartRequired === true}
+            channelRecentError={onebotStatus?.recentError?.message ?? null}
             onToggleChannel={onebotApi.toggleEnabled ? (enabled) => { void handleToggleChannel(enabled) } : undefined}
             sessionTitle={sessionTitle}
             scheduleAvailable={scheduleAvailable}

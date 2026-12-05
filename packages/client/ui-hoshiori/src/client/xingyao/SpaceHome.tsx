@@ -1,27 +1,32 @@
-/** The portrait stage and control console share the same Core data. */
-import { HoshioriEmblem, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+/** Swiss-grid Hoshiori Home (Living Day & Operations Night) and shared Core readout. */
+import { useState } from 'react'
 import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RuntimeState } from '../channels/onebot-api.ts'
 import type { HoshioriKey } from '../locales.ts'
-import type { XingyaoTabId } from './space-store.ts'
+import { BrandWordmark } from './BrandWordmark.tsx'
+import { PortraitStage } from './PortraitStage.tsx'
+import type { MemorySubTabId, XingyaoTabId } from './space-store.ts'
 import type { XingyaoStatus } from './xingyao-api.ts'
 import css from './XingyaoSpace.module.css'
 
-type HomeProps = PropsLocale<'hoshiori'> & PropsRenderSlots<'hoshiori.operations.schedule'> & {
-  desktop: boolean
-  core: XingyaoStatus | null
-  coreError: boolean
-  loading: boolean
-  name: string
-  sessionTitle: string | undefined
-  channel: RuntimeState | undefined
-  channelEnabled: boolean
-  channelToggling: boolean
-  onToggleChannel?: ((enabled: boolean) => void) | undefined
-  scheduleAvailable: boolean
-  selectTab: (tab: XingyaoTabId) => void
-  returnToChat: () => void
-  openSchedules: () => void
+export type HomeProps = PropsLocale<'hoshiori'> & PropsRenderSlots<'hoshiori.operations.schedule'> & {
+  readonly desktop: boolean
+  readonly core: XingyaoStatus | null
+  readonly coreError: boolean
+  readonly loading: boolean
+  readonly name: string
+  readonly sessionTitle: string | undefined
+  readonly memoryExcerpt: string | undefined
+  readonly channel: RuntimeState | undefined
+  readonly channelEnabled: boolean
+  readonly channelToggling: boolean
+  readonly channelRestartRequired: boolean
+  readonly channelRecentError: string | null
+  readonly onToggleChannel?: ((enabled: boolean) => void) | undefined
+  readonly scheduleAvailable: boolean
+  readonly selectTab: (tab: XingyaoTabId, memorySubTab?: MemorySubTabId) => void
+  readonly returnToChat: () => void
+  readonly openSchedules: () => void
 }
 
 const channelLabels: Record<RuntimeState, HoshioriKey> = {
@@ -30,6 +35,12 @@ const channelLabels: Record<RuntimeState, HoshioriKey> = {
   listening: 'space.listening',
   error: 'space.error',
 }
+
+const dialogueKeys: readonly HoshioriKey[] = [
+  'space.dialogueLine1',
+  'space.dialogueLine2',
+  'space.dialogueLine3',
+]
 
 /** @param props - Latest Core snapshot and channel state. */
 export function CoreReadout({ t, core, loading, channel, compact = false, onOpenDiagnostics }: PropsLocale<'hoshiori'> & {
@@ -52,7 +63,10 @@ export function CoreReadout({ t, core, loading, channel, compact = false, onOpen
           <span>{t(coreOk ? 'space.coreOnline' : loading ? 'space.coreChecking' : 'space.coreOffline')}</span>
         </div>
         <div className={css.healthNode}>
-          <span className={css.healthDot} data-state={qqState === 'connected' ? 'ok' : qqState === 'listening' ? 'warn' : qqState === 'error' ? 'err' : 'idle'} />
+          <span
+            className={css.healthDot}
+            data-state={qqState === 'connected' ? 'ok' : qqState === 'listening' ? 'warn' : qqState === 'error' ? 'err' : 'idle'}
+          />
           <span>QQ</span>
           <span>{channel === undefined || loading ? fallback : t(channelLabels[channel])}</span>
         </div>
@@ -67,7 +81,7 @@ export function CoreReadout({ t, core, loading, channel, compact = false, onOpen
         )}
         {compact && hasAnomaly && onOpenDiagnostics !== undefined && (
           <button type="button" className={css.healthDiagAction} onClick={onOpenDiagnostics}>
-            {t('space.openDiagnostics')} →
+            {t('space.openDiagnostics')} <span aria-hidden="true">↗</span>
           </button>
         )}
       </div>
@@ -83,179 +97,376 @@ export function CoreReadout({ t, core, loading, channel, compact = false, onOpen
   )
 }
 
-function Entry({ label, hint, onClick }: { label: string; hint: string; onClick: () => void }) {
+function EditorialSwitch({
+  checked,
+  disabled,
+  label,
+  onToggle,
+}: {
+  readonly checked: boolean
+  readonly disabled: boolean
+  readonly label: string
+  readonly onToggle: (next: boolean) => void
+}) {
   return (
-    <button type="button" className={css.entry} onClick={onClick}>
-      <span>
-        <span className={css.entryName}>{label}</span>
-        <span className={css.entryHint}>{hint}</span>
-      </span>
-      <span className={css.entryArrow} aria-hidden="true">→</span>
-    </button>
+    <button
+      type="button"
+      role="switch"
+      className={css.homeSwitch}
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => { onToggle(!checked) }}
+    />
   )
 }
 
-/** @param props - Live status and navigation for the companion stage. */
-export function LivingHome({
-  t, desktop, core, coreError, loading, name, sessionTitle, channelEnabled, channelToggling, onToggleChannel,
-  scheduleAvailable, selectTab, returnToChat, openSchedules,
-}: HomeProps) {
+function HomeDialogueBar({
+  t,
+  name,
+  channelEnabled,
+  channelToggling,
+  loading,
+  onToggleChannel,
+}: PropsLocale<'hoshiori'> & {
+  readonly name: string
+  readonly channelEnabled: boolean
+  readonly channelToggling: boolean
+  readonly loading: boolean
+  readonly onToggleChannel?: ((enabled: boolean) => void) | undefined
+}) {
+  const [lineIndex, setLineIndex] = useState(0)
+  const customName = name.trim() !== '' && name !== t('space.defaultName')
+
   return (
-    <section className={css.livingHome} aria-label={t('space.livingTitle')}>
-      <div className={css.livingStage}>
-        <div className={css.livingSubject}>
-          <div className={css.livingLabel}><HoshioriEmblem size={19} /> {t('space.livingTitle')}</div>
-          <h1 className={css.livingTitle}>{name}</h1>
+    <footer className={css.homeDialogue}>
+      <span className={css.homeSpeaker} lang="ja-Latn">
+        HOSHIYO{customName ? ` · ${name}` : ''}
+      </span>
+      <span className={css.homeQuote} aria-live="polite">
+        {t(dialogueKeys[lineIndex] ?? 'space.dialogueLine1')}
+      </span>
+      <button
+        type="button"
+        className={css.homeDialogueNext}
+        onClick={() => { setLineIndex(idx => (idx + 1) % dialogueKeys.length) }}
+      >
+        {t('space.dialogueNext')} <span aria-hidden="true">↻</span>
+      </button>
+      {onToggleChannel !== undefined && (
+        <div className={css.homeFooterSwitch}>
+          <span>QQ</span>
+          <EditorialSwitch
+            checked={channelEnabled}
+            disabled={channelToggling || loading}
+            label={t('space.qqFooterLabel')}
+            onToggle={onToggleChannel}
+          />
         </div>
-        <div className={css.portraitStage} aria-hidden="true">
-          <svg className={css.portraitOrnament} viewBox="0 0 460 390" fill="none">
-            {/* Subtle orbital arcs behind Xingyao */}
-            <circle cx="212" cy="198" r="146" className={css.ornamentOrbit} />
-            <circle cx="212" cy="198" r="168" className={css.ornamentOrbitDashed} />
-            {/* Parallel slash accent echoing the living stage diagonal */}
-            <line x1="336" y1="22" x2="278" y2="112" className={css.ornamentAccentLine} />
-            <line x1="350" y1="30" x2="320" y2="76" className={css.ornamentHairline} />
-            {/* Top-left registration bracket & ticks */}
-            <path d="M22 44V26H40" className={css.ornamentBracket} />
-            <line x1="48" y1="26" x2="86" y2="26" className={css.ornamentHairline} />
-            <line x1="22" y1="54" x2="22" y2="74" className={css.ornamentHairline} />
-            {/* Bottom-right registration bracket */}
-            <path d="M398 318V336H380" className={css.ornamentBracket} />
-            <line x1="338" y1="336" x2="372" y2="336" className={css.ornamentHairline} />
-            {/* Four-point star coordinate marks echoing Xingyao's hairpin */}
-            <path d="M348 92L351.2 100.8L360 104L351.2 107.2L348 116L344.8 107.2L336 104L344.8 100.8Z" className={css.ornamentStar} />
-            <path d="M56 146L57.8 151.2L63 153L57.8 154.8L56 160L54.2 154.8L49 153L54.2 151.2Z" className={css.ornamentStarSoft} />
-            {/* Floating pixel-square clusters echoing the bottom pixel dissolve */}
-            <rect x="28" y="216" width="8" height="8" className={css.ornamentPixelStrong} />
-            <rect x="40" y="216" width="8" height="8" className={css.ornamentPixelSoft} />
-            <rect x="28" y="228" width="8" height="8" className={css.ornamentPixelSoft} />
-            <rect x="16" y="240" width="6" height="6" className={css.ornamentPixelMuted} />
-            <rect x="374" y="226" width="9" height="9" className={css.ornamentPixelStrong} />
-            <rect x="387" y="214" width="7" height="7" className={css.ornamentPixelSoft} />
-            <rect x="387" y="239" width="7" height="7" className={css.ornamentPixelMuted} />
-            <rect x="362" y="239" width="7" height="7" className={css.ornamentPixelSoft} />
-            {/* Minimal technical crosshair & index tag */}
-            <path d="M388 154H398M393 149V159" className={css.ornamentCross} />
-            <path d="M32 308H42M37 303V313" className={css.ornamentCross} />
-            <text x="52" y="34" className={css.ornamentCode}>XY // 01</text>
-            <text x="322" y="352" className={css.ornamentCode}>STAR-WEAVE</text>
-          </svg>
-          <div className={css.portraitArtwork} />
-        </div>
-        <div className={css.livingCopy}>
-          <div className={css.livingPrimaryGroup}>
-            {sessionTitle === undefined && <p className={css.greeting}>{t('space.greeting')}</p>}
-            {sessionTitle !== undefined && (
-              <p className={css.currentSession}>
-                <span>{t('space.currentSession')}</span>
-                <strong>{sessionTitle}</strong>
-              </p>
-            )}
-            <button type="button" className={css.primaryAction} onClick={returnToChat}>
+      )}
+    </footer>
+  )
+}
+
+function resolveQqStatusText(
+  t: PropsLocale<'hoshiori'>['t'],
+  channelToggling: boolean,
+  channelRestartRequired: boolean,
+  channelEnabled: boolean,
+): string {
+  if (channelToggling) return t('space.qqMasterToggling')
+  if (channelRestartRequired) return t('space.qqStatePendingRestart')
+  return t(channelEnabled ? 'space.qqStateOn' : 'space.qqStateOff')
+}
+
+function HomeInlineNotice({
+  t,
+  channelRestartRequired,
+  channel,
+  channelRecentError,
+  onOpenChannels,
+}: PropsLocale<'hoshiori'> & {
+  readonly channelRestartRequired: boolean
+  readonly channel: RuntimeState | undefined
+  readonly channelRecentError: string | null
+  readonly onOpenChannels: () => void
+}) {
+  if (!channelRestartRequired && channel !== 'error') return null
+  const message = channel === 'error'
+    ? (channelRecentError ? `${t('space.qqNoticeError')} (${channelRecentError})` : t('space.qqNoticeError'))
+    : t('space.qqNoticeRestart')
+  return (
+    <div className={css.homeNotice} role="status">
+      <span>{message}</span>
+      <button type="button" className={css.homeNoticeBtn} onClick={onOpenChannels}>
+        {t('space.qqNoticeAction')}
+      </button>
+    </div>
+  )
+}
+
+/** @param props - Live status and navigation for the Starlight Day companion stage. */
+export function LivingHome({
+  t, desktop, core, coreError, loading, name, sessionTitle, memoryExcerpt,
+  channel, channelEnabled, channelToggling, channelRestartRequired, channelRecentError,
+  onToggleChannel, scheduleAvailable, selectTab, returnToChat, openSchedules,
+}: HomeProps) {
+  const statusTone = coreError ? 'error' : core && !loading ? 'connected' : 'waiting'
+  const statusLabel = t(coreError ? 'space.unavailable' : core && !loading ? 'space.online' : 'space.loading')
+  const customName = name.trim() !== '' && name !== t('space.defaultName')
+
+  return (
+    <section className={css.homeShell} aria-label={t('space.livingTitle')}>
+      <div className={css.homeScene}>
+        <div className={css.homeIntro}>
+          <header className={css.homeIdentity}>
+            <div className={css.identityKicker}>
+              <span>{t('space.identityKicker')}</span>
+              {customName && <span className={css.identitySubjectTag}>{name}</span>}
+            </div>
+            <BrandWordmark label={t('space.wordmarkLabel')} />
+            <span className={css.nameRoman} lang="ja-Latn">HOSHIORI</span>
+          </header>
+
+          <article className={css.homeLead}>
+            <div className={css.homeLeadTop}>
+              <span className={css.homeEyebrow}>
+                <span aria-hidden="true">01 / </span>
+                <span>{t('space.leadSectionChat')}</span>
+              </span>
+              <span className={css.homeStatus} data-state={statusTone}>{statusLabel}</span>
+            </div>
+            <h2 className={css.homeLeadTitle}>
+              {sessionTitle ?? t('space.leadTitleChat')}
+            </h2>
+            <p className={css.homeLeadDesc}>
+              {sessionTitle !== undefined
+                ? `${t('space.currentSession')} · ${t('space.leadDescChat')}`
+                : t('space.leadDescChat')}
+            </p>
+            <button type="button" className={css.homeAction} onClick={returnToChat}>
               <span>{t(sessionTitle === undefined ? 'space.chat' : 'space.resumeChat')}</span>
-              <span aria-hidden="true">→</span>
+              <span className={css.homeActionArrow} aria-hidden="true">↗</span>
             </button>
-          </div>
+            <HomeInlineNotice
+              t={t}
+              channelRestartRequired={channelRestartRequired}
+              channel={channel}
+              channelRecentError={channelRecentError}
+              onOpenChannels={() => { selectTab('channels') }}
+            />
+          </article>
         </div>
-        <div className={css.livingEntries}>
-          <Entry label={t('space.identity')} hint={t('space.profileHint')} onClick={() => { selectTab('identity') }} />
-          <Entry label={t('space.memory')} hint={t('space.memoryHint')} onClick={() => { selectTab('memory') }} />
-          <Entry label={t('space.relations')} hint={t('space.relationsHint')} onClick={() => { selectTab('relations') }} />
-        </div>
-        <div className={css.stageStatusRow}>
-          <div className={css.stageStatus} data-state={coreError ? 'error' : core && !loading ? 'connected' : 'waiting'}>
-            {t(coreError ? 'space.unavailable' : core && !loading ? 'space.online' : 'space.loading')}
-          </div>
-          {onToggleChannel !== undefined && (
-            <div className={css.qqMasterSwitch}>
-              <Switch
+
+        <PortraitStage t={t} active />
+
+        <div className={css.homeLower}>
+          <article className={css.homeExcerpt}>
+            <div className={css.homeExcerptTop}>
+              <h3>{t('space.excerptTitle')}</h3>
+              <button type="button" className={css.homeQuiet} onClick={() => { selectTab('memory', 'vault') }}>
+                {t('space.excerptAction')} <span aria-hidden="true">↗</span>
+              </button>
+            </div>
+            <blockquote className={css.homeExcerptQuote}>
+              {memoryExcerpt ?? t('space.excerptFallback')}
+            </blockquote>
+          </article>
+
+          <div className={css.homeQq}>
+            <strong>{t('space.qqTitle')}</strong>
+            {onToggleChannel !== undefined && (
+              <EditorialSwitch
                 checked={channelEnabled}
                 disabled={channelToggling || loading}
                 label={t('space.qqMasterSwitch')}
-                onChange={(checked) => { onToggleChannel(checked) }}
+                onToggle={onToggleChannel}
               />
-              <span className={css.qqMasterMeta}>
-                <strong>{t('space.qqMasterSwitch')}</strong>
-                <span>{t(channelToggling ? 'space.qqMasterToggling' : channelEnabled ? 'space.qqMasterOn' : 'space.qqMasterOff')}</span>
-              </span>
-            </div>
+            )}
+            <p className={css.homeQqState}>
+              {resolveQqStatusText(t, channelToggling, channelRestartRequired, channelEnabled)}
+            </p>
+          </div>
+
+          <nav className={css.homeShortcuts} aria-label={t('space.shortcutsAria')}>
+            <button type="button" className={css.homeShortcutBtn} onClick={() => { selectTab('channels') }}>
+              <span>{t('space.shortcutChannels')}</span>
+              <span className={css.homeShortcutArrow} aria-hidden="true">↗</span>
+            </button>
+            <button type="button" className={css.homeShortcutBtn} onClick={() => { selectTab('memory', 'settings') }}>
+              <span>{t('space.shortcutMemorySettings')}</span>
+              <span className={css.homeShortcutArrow} aria-hidden="true">↗</span>
+            </button>
+            <button type="button" className={css.homeShortcutBtn} onClick={() => { selectTab('diagnostics') }}>
+              <span>{t('space.shortcutDiagnostics')}</span>
+              <span className={css.homeShortcutArrow} aria-hidden="true">↗</span>
+            </button>
+          </nav>
+
+          {desktop && (
+            <nav className={css.homeDesktopRail} aria-label={t('space.navigation')}>
+              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('identity') }}>
+                {t('space.identity')}
+              </button>
+              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('relations') }}>
+                {t('space.relations')}
+              </button>
+              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('memes') }}>
+                {t('space.memes')}
+              </button>
+              {scheduleAvailable && (
+                <button type="button" className={css.homeRailLink} onClick={openSchedules}>
+                  {t('space.schedules')}
+                </button>
+              )}
+              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('modules') }}>
+                {t('space.modules')}
+              </button>
+            </nav>
           )}
         </div>
       </div>
-      {desktop && <nav className={css.sceneLinks} aria-label={t('space.navigation')}>
-        {scheduleAvailable && <button className={css.sceneLink} type="button" onClick={openSchedules}>{t('space.schedules')}</button>}
-        <button className={css.sceneLink} type="button" onClick={() => { selectTab('channels') }}>{t('space.channels')}</button>
-        <button className={css.sceneLink} type="button" onClick={() => { selectTab('diagnostics') }}>{t('space.diagnostics')}</button>
-        <button className={css.sceneLink} type="button" onClick={() => { selectTab('modules') }}>{t('space.modules')}</button>
-      </nav>}
+
+      <HomeDialogueBar
+        t={t}
+        name={name}
+        channelEnabled={channelEnabled}
+        channelToggling={channelToggling}
+        loading={loading}
+        onToggleChannel={onToggleChannel}
+      />
     </section>
   )
 }
 
-/** @param props - Live status and permission-aware navigation for the operations console. */
+/** @param props - Live status and permission-aware navigation for the Starlight Night operations stage. */
 export function OperationsHome({
-  t, desktop, core, coreError, loading, name, channel, channelEnabled, channelToggling, onToggleChannel,
+  t, desktop, core, coreError, loading, name, channel, channelEnabled, channelToggling,
+  channelRestartRequired, channelRecentError, onToggleChannel,
   sessionTitle, scheduleAvailable, selectTab, returnToChat, openSchedules, renderSlot,
 }: HomeProps) {
   const available = !loading && !coreError ? core : null
-  const emptyValue = t(loading ? 'space.loading' : 'space.unavailable')
+  const statusTone = coreError ? 'error' : available ? 'connected' : 'waiting'
+  const statusLabel = available ? t('space.online') : t(loading ? 'space.loading' : 'space.unavailable')
 
   return (
-    <section className={css.operationsHome}>
-      <header className={css.consoleHeader}>
-        <div>
-          <div className={css.consoleSubject}><HoshioriEmblem size={18} /> {name}</div>
-          <h1>{t('space.opsTitle')}</h1>
+    <section className={css.homeShell} aria-label={t('space.opsTitle')}>
+      <div className={css.homeScene}>
+        <div className={css.homeIntro}>
+          <header className={css.homeIdentity}>
+            <div className={css.identityKicker}>
+              <span>{t('space.opsTitle')}</span>
+              <span className={css.identitySubjectTag}>{name}</span>
+            </div>
+            <BrandWordmark label={t('space.wordmarkLabel')} />
+            <span className={css.nameRoman} lang="ja-Latn">HOSHIORI</span>
+          </header>
+
+          <article className={css.homeLead}>
+            <div className={css.homeLeadTop}>
+              <span className={css.homeEyebrow}>
+                <span aria-hidden="true">01 / </span>
+                <span>{t('space.leadSectionSchedule')}</span>
+              </span>
+              <span className={css.homeStatus} data-state={statusTone}>{statusLabel}</span>
+            </div>
+
+            {renderSlot('hoshiori.operations.schedule', {}, {
+              fallback: (
+                <>
+                  <h2 className={css.homeLeadTitle}>{t('space.leadTitleOps')}</h2>
+                  <p className={css.homeLeadDesc}>{t('space.leadDescOps')}</p>
+                  {scheduleAvailable && (
+                    <button type="button" className={css.homeAction} onClick={openSchedules}>
+                      <span>{t('space.schedules')}</span>
+                      <span className={css.homeActionArrow} aria-hidden="true">↗</span>
+                    </button>
+                  )}
+                </>
+              ),
+            })}
+
+            <HomeInlineNotice
+              t={t}
+              channelRestartRequired={channelRestartRequired}
+              channel={channel}
+              channelRecentError={channelRecentError}
+              onOpenChannels={() => { selectTab('channels') }}
+            />
+          </article>
         </div>
-        <div className={css.consoleHeaderRight}>
-          {onToggleChannel !== undefined && (
-            <div className={css.qqMasterSwitch}>
-              <Switch
+
+        <PortraitStage t={t} active />
+
+        <div className={css.homeLower}>
+          <section className={css.homeOpsReadout} aria-label={t('space.runtime')}>
+            <CoreReadout
+              t={t}
+              core={available}
+              loading={loading}
+              channel={channel}
+              compact
+              onOpenDiagnostics={() => { selectTab('diagnostics') }}
+            />
+          </section>
+
+          <div className={css.homeQq}>
+            <strong>{t('space.qqTitle')}</strong>
+            {onToggleChannel !== undefined && (
+              <EditorialSwitch
                 checked={channelEnabled}
                 disabled={channelToggling || loading}
                 label={t('space.qqMasterSwitch')}
-                onChange={(checked) => { onToggleChannel(checked) }}
+                onToggle={onToggleChannel}
               />
-              <span className={css.qqMasterMeta}>
-                <strong>{t('space.qqMasterSwitch')}</strong>
-                <span>{t(channelToggling ? 'space.qqMasterToggling' : channelEnabled ? 'space.qqMasterOn' : 'space.qqMasterOff')}</span>
-              </span>
-            </div>
+            )}
+            <p className={css.homeQqState}>
+              {resolveQqStatusText(t, channelToggling, channelRestartRequired, channelEnabled)}
+            </p>
+          </div>
+
+          <nav className={css.homeShortcuts} aria-label={t('space.shortcutsAria')}>
+            <button type="button" className={css.homeShortcutBtn} onClick={returnToChat}>
+              <span>{t(sessionTitle === undefined ? 'space.chat' : 'space.resumeChat')}</span>
+              <span className={css.homeShortcutArrow} aria-hidden="true">↗</span>
+            </button>
+            <button type="button" className={css.homeShortcutBtn} onClick={() => { selectTab('channels') }}>
+              <span>{t('space.shortcutChannels')}</span>
+              <span className={css.homeShortcutArrow} aria-hidden="true">↗</span>
+            </button>
+            <button type="button" className={css.homeShortcutBtn} onClick={() => { selectTab('diagnostics') }}>
+              <span>{t('space.shortcutDiagnostics')}</span>
+              <span className={css.homeShortcutArrow} aria-hidden="true">↗</span>
+            </button>
+          </nav>
+
+          {desktop && (
+            <nav className={css.homeDesktopRail} aria-label={t('space.navigation')}>
+              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('identity') }}>
+                {t('space.identity')}
+              </button>
+              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('memory', 'vault') }}>
+                {t('space.memory')}
+              </button>
+              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('relations') }}>
+                {t('space.relations')}
+              </button>
+              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('modules') }}>
+                {t('space.modules')}
+              </button>
+            </nav>
           )}
-          <span className={css.stageStatus} data-state={coreError ? 'error' : available ? 'connected' : 'waiting'}>
-            {available ? t('space.online') : emptyValue}
-          </span>
         </div>
-      </header>
-      <div className={css.consoleGrid}>
-        {renderSlot('hoshiori.operations.schedule', {}, {
-          fallback: scheduleAvailable
-            ? <Entry label={t('space.schedules')} hint={t('space.scheduleHint')} onClick={openSchedules} />
-            : null,
-        })}
-        <section className={css.consoleConversation}>
-          <Entry label={t(sessionTitle === undefined ? 'space.chat' : 'space.resumeChat')}
-            hint={sessionTitle ?? t('space.chatHint')} onClick={returnToChat} />
-          <Entry label={t('space.channels')} hint={t('space.channelHint')} onClick={() => { selectTab('channels') }} />
-          <Entry label={t('space.diagnostics')} hint={t('space.diagnosticsShortHint')} onClick={() => { selectTab('diagnostics') }} />
-          <Entry label={t('space.modules')} hint={t('space.moduleHint')} onClick={() => { selectTab('modules') }} />
-        </section>
       </div>
-      <section className={css.consoleStatus} aria-label={t('space.runtime')}>
-        <CoreReadout
-          t={t}
-          core={available}
-          loading={loading}
-          channel={channel}
-          compact
-          onOpenDiagnostics={() => { selectTab('diagnostics') }}
-        />
-      </section>
-      {desktop && <nav className={css.sceneLinks} aria-label={t('space.navigation')}>
-        <button className={css.sceneLink} type="button" onClick={() => { selectTab('identity') }}>{t('space.identity')}</button>
-        <button className={css.sceneLink} type="button" onClick={() => { selectTab('memory') }}>{t('space.memory')}</button>
-        <button className={css.sceneLink} type="button" onClick={() => { selectTab('relations') }}>{t('space.relations')}</button>
-      </nav>}
+
+      <HomeDialogueBar
+        t={t}
+        name={name}
+        channelEnabled={channelEnabled}
+        channelToggling={channelToggling}
+        loading={loading}
+        onToggleChannel={onToggleChannel}
+      />
     </section>
   )
 }

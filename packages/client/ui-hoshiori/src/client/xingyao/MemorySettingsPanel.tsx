@@ -732,7 +732,7 @@ export function MemorySettingsPanel({
         </div>
       </div>
 
-      <div id="xy-mem-rag" className={channelCss.anchorTarget}>
+      <div id="mem-sec-rag" className={channelCss.anchorTarget}>
         <MemoryRagSection />
       </div>
     </div>

@@ -292,7 +292,7 @@ export interface DistributionSegment {
   readonly color: string
 }
 
-/** Compact horizontal stacked distribution bar with proportional segments. */
+/** Compact horizontal stacked distribution bar with proportional segments and legend. */
 export function SegmentedDistributionBar({
   segments,
   ariaLabel,
@@ -303,6 +303,17 @@ export function SegmentedDistributionBar({
   const total = segments.reduce((sum, s) => sum + s.value, 0)
   return (
     <div className={css.distBarWrap} aria-label={ariaLabel}>
+      <div className={css.distBarLegend}>
+        {segments.map((seg) => {
+          const pct = total > 0 ? Math.round((seg.value / total) * 100) : 0
+          return (
+            <span key={seg.key} className={css.distBarLegendItem}>
+              <span className={css.distBarLegendDot} style={{ background: seg.color }} aria-hidden="true" />
+              <span>{seg.label} {seg.value}{total > 0 ? ` (${pct}%)` : ''}</span>
+            </span>
+          )
+        })}
+      </div>
       <div className={css.distBarTrack}>
         {total === 0
           ? <div className={css.distBarEmpty} />

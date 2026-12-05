@@ -75,15 +75,15 @@ export function DesktopWorkspaceBar({
         {/* C2: Only show space shortcuts while outside space detail tabs to avoid duplicate nav rows at 640px. */}
         {!overview && !inSpaceDetail && <button type="button" className={css.desktopDestination}
           onClick={() => { openSpaceTab('memory', 'settings') }}>
-          记忆与压缩
+          {t('space.desktopMemorySettings')}
         </button>}
         {!overview && !inSpaceDetail && <button type="button" className={css.desktopDestination}
           onClick={() => { openSpaceTab('channels') }}>
-          QQ 频道
+          {t('space.desktopChannels')}
         </button>}
         {!overview && !inSpaceDetail && <button type="button" className={css.desktopDestination}
           onClick={() => { openSpaceTab('diagnostics') }}>
-          诊断与日志
+          {t('space.diagnostics')}
         </button>}
         {!overview && hasSchedule && <button type="button" className={css.desktopDestination}
           aria-current={panel === schedulePanel ? 'page' : undefined} onClick={openSchedules}>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import clsx from 'clsx'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './CommunicationChannels.module.css'
 import { formatFriendlyErrorZh } from '../error-i18n.ts'
 
@@ -450,28 +451,30 @@ export function ProtocolBridgePanel() {
       </div>
 
       <div className={css.toggleList}>
-        <label className={css.toggleRow}>
+        <div className={css.toggleRow}>
           <div className={css.toggleInfo}>
             <span className={css.toggleTitle}>启动前检测 QQ 进程占用</span>
             <span className={css.toggleDesc}>SnowLuma / NapCat 等需挂载 QQ 的协议端建议开启，避免重复挂载。</span>
           </div>
-          <input
-            type="checkbox"
+          <Switch
             checked={checkConflict}
-            onChange={e => setCheckConflict(e.target.checked)}
+            disabled={saving}
+            label="启动前检测 QQ 进程占用"
+            onChange={(checked) => { setCheckConflict(checked) }}
           />
-        </label>
-        <label className={css.toggleRow}>
+        </div>
+        <div className={css.toggleRow}>
           <div className={css.toggleInfo}>
             <span className={css.toggleTitle}>随 Hoshiori 启动时自动尝试拉起</span>
             <span className={css.toggleDesc}>启动桌面端时若协议端未在线且无 QQ 冲突，则自动后台拉起。</span>
           </div>
-          <input
-            type="checkbox"
+          <Switch
             checked={autoStart}
-            onChange={e => setAutoStart(e.target.checked)}
+            disabled={saving}
+            label="随 Hoshiori 启动时自动尝试拉起"
+            onChange={(checked) => { setAutoStart(checked) }}
           />
-        </label>
+        </div>
       </div>
 
       <div className={css.saveBar}>

@@ -791,17 +791,6 @@
   gap: 12px 24px;
 }
 
-.toggleRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-primary);
-}
-
 @media (max-width: 780px) {
   .workbench {
     grid-template-columns: minmax(0, 1fr);

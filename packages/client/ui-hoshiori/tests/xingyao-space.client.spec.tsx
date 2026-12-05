@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { XingyaoSpacePage } from '../src/client/xingyao/XingyaoSpacePage.tsx'
+import { PORTRAIT_ROTATION_MS, PortraitStage } from '../src/client/xingyao/PortraitStage.tsx'
 import { zh, type HoshioriKey } from '../src/client/locales.ts'
 import { createSpaceStore } from '../src/client/xingyao/space-store.ts'
 import type { XingyaoApiClient, XingyaoIdentity, XingyaoMemory, XingyaoRelation } from '../src/client/xingyao/xingyao-api.ts'
@@ -11,6 +12,7 @@ import type { OneBotApiClient } from '../src/client/channels/onebot-api.ts'
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -175,7 +177,8 @@ describe('XingyaoSpacePage', () => {
     render(<XingyaoSpacePage {...props} />)
 
     await screen.findByText('Core 已连接')
-    expect(screen.getByRole('heading', { level: 1, name: '星瑶' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: '星织' })).toBeTruthy()
+    expect(screen.getByText('HOSHIORI')).toBeTruthy()
 
     // E2: Staged loading — home screen becomes ready without pre-fetching memories/relations
     expect(xingyaoApi.listMemories).not.toHaveBeenCalled()
@@ -185,8 +188,14 @@ describe('XingyaoSpacePage', () => {
     fireEvent.click(screen.getByRole('button', { name: '与星瑶对话' }))
     expect(returnToChat).toHaveBeenCalledTimes(1)
 
+    // Bottom dialogue bar rotates lines
+    expect(screen.getByText(zh['space.dialogueLine1'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /换一句/ }))
+    expect(screen.getByText(zh['space.dialogueLine2'])).toBeTruthy()
+
     fireEvent.click(screen.getByRole('button', { name: '工作模式' }))
-    expect(screen.getByRole('heading', { level: 1, name: '认知控制台' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: '星织' })).toBeTruthy()
+    expect(screen.getByText('认知控制台')).toBeTruthy()
     expect(screen.getByText('r3')).toBeTruthy()
     expect(screen.getByText('已连接')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /任务调度/ }))
@@ -223,6 +232,121 @@ describe('XingyaoSpacePage', () => {
     expect(screen.getByText('memory')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '陪伴模式' }))
     fireEvent.click(screen.getByRole('button', { name: '概览' }))
-    expect(screen.getByRole('heading', { level: 1, name: '星瑶 · Hoshiori' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: '星织' })).toBeTruthy()
+    expect(screen.getByText('星瑶 · Hoshiori')).toBeTruthy()
+    expect(screen.getByText('偏好星昼浅紫与星夜深紫双主题。')).toBeTruthy()
+  })
+
+  it('surfaces honest restart-required notice on home and links directly to QQ channels', async () => {
+    const xingyaoApi = makeMockXingyaoApi()
+    const onebotApi = makeMockOneBotApi()
+    onebotApi.getStatus = vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        state: 'listening' as const,
+        enabled: true,
+        listening: true,
+        connected: false,
+        selfId: '1046619504',
+        lastMessageAt: null,
+        recentError: null,
+        savedRevision: 2,
+        appliedRevision: 1,
+        appliedConfig: null,
+        restartRequired: true,
+      },
+    }))
+    const store = createSpaceStore().create()
+    const schedules = createSnapshotStore(false)
+
+    const props = {
+      t: (key: HoshioriKey, params: Record<string, unknown> = {}) => Object.entries(params)
+        .reduce((label, [name, value]) => label.replaceAll(`{${name}}`, String(value)), zh[key]),
+      returnToChat: vi.fn(),
+      desktop: false,
+      useSessions: (select: (state: { byId: object }) => unknown) => select({ byId: {} }),
+      renderSlot: () => null,
+      openSchedules: vi.fn(),
+      useScheduleAvailable: bindSnapshotSelector(schedules),
+      useStore: bindSnapshotSelector(store),
+      actions: store.actions,
+      xingyaoApi,
+      onebotApi,
+    } as unknown as Parameters<typeof XingyaoSpacePage>[0]
+
+    render(<XingyaoSpacePage {...props} />)
+
+    expect(await screen.findByText(zh['space.qqNoticeRestart'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: zh['space.qqNoticeAction'] }))
+    expect(store.getSnapshot().tab).toBe('channels')
+  })
+})
+
+describe('PortraitStage', () => {
+  const translate = (key: HoshioriKey) => zh[key]
+
+  it('auto-rotates A -> B -> C -> A every 12s, resets on manual pick, and pauses when hidden or toggled', () => {
+    vi.useFakeTimers()
+    const { container } = render(<PortraitStage t={translate} active />)
+    const figure = () => container.querySelector('figure')
+
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('cards')
+
+    act(() => { vi.advanceTimersByTime(PORTRAIT_ROTATION_MS) })
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('palm')
+
+    act(() => { vi.advanceTimersByTime(PORTRAIT_ROTATION_MS) })
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('cuff')
+
+    act(() => { vi.advanceTimersByTime(PORTRAIT_ROTATION_MS) })
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('cards')
+
+    // Manual pick jumps immediately and resets the 12s interval
+    act(() => { vi.advanceTimersByTime(8_000) })
+    fireEvent.click(screen.getByRole('button', { name: zh['space.portraitVariantCuff'] }))
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('cuff')
+
+    act(() => { vi.advanceTimersByTime(8_000) })
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('cuff')
+
+    act(() => { vi.advanceTimersByTime(4_000) })
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('cards')
+
+    // Document hidden pauses rotation until visible again
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    act(() => { vi.advanceTimersByTime(PORTRAIT_ROTATION_MS * 2) })
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('cards')
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    act(() => { vi.advanceTimersByTime(PORTRAIT_ROTATION_MS) })
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('palm')
+
+    // Pause toggle stops auto-rotation
+    fireEvent.click(screen.getByRole('button', { name: zh['space.portraitPause'] }))
+    act(() => { vi.advanceTimersByTime(PORTRAIT_ROTATION_MS * 2) })
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('palm')
+  })
+
+  it('defaults to manual switching when prefers-reduced-motion: reduce matches', () => {
+    vi.useFakeTimers()
+    const matchMediaMock = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: matchMediaMock })
+
+    const { container } = render(<PortraitStage t={translate} active />)
+    const figure = () => container.querySelector('figure')
+
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('cards')
+    act(() => { vi.advanceTimersByTime(PORTRAIT_ROTATION_MS * 3) })
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('cards')
+
+    fireEvent.click(screen.getByRole('button', { name: zh['space.portraitVariantPalm'] }))
+    expect(figure()?.getAttribute('data-portrait-variant')).toBe('palm')
   })
 })
