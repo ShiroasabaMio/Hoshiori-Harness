@@ -82,9 +82,12 @@ export class OneBotRoute {
         ctx.logger.warn('OneBot tool hard-deny: %s (%s) — outbound IM tools disabled', toolName, record?.key ?? 'qq')
         return { kind: 'deny', reason: 'Tools are disabled for direct IM reply; write your reply as normal text.' }
       }
-      // Always permit read-only `im_read_image` when vision is enabled so Xingyao can see received QQ images
-      // in both private chats and group chats without being blocked by IM-tool denies or slow Layer-2 LLM review.
-      if (toolName === 'im_read_image' && this.config.rhythm.visionEnabled) {
+      if (toolName === 'im_read_image') {
+        if (!this.config.rhythm.visionEnabled) {
+          ctx.logger.warn('OneBot tool hard-deny: im_read_image (%s) — vision disabled', record?.key ?? 'qq')
+          return { kind: 'deny', reason: 'QQ 视觉读图未开启。' }
+        }
+        ctx.logger.info('OneBot tool ALLOW [vision-readonly]: im_read_image (%s)', record?.key ?? 'qq')
         return await next()
       }
       if (isFriendDirect && this.config.rhythm.privateToolsEnabled) {
@@ -107,7 +110,7 @@ export class OneBotRoute {
         const verdict = await reviewGroupToolCall(
           ctx,
           { provider: judgeProvider, model: judgeModel },
-          { toolName, argsPreview, chatKey: record?.key ?? 'group' },
+          { toolName, argsPreview, chatKey: record?.key ?? 'group', signal: exec.signal },
         )
         if (verdict.allowed) {
           ctx.logger.info('Group tool review ALLOW [%s]: %s (%s)', verdict.stage, toolName, record?.key ?? 'group')
@@ -185,16 +188,25 @@ export class OneBotRoute {
       && this.config.rhythm.groupJudgeProvider.trim().length > 0
       && this.config.rhythm.groupJudgeModel.trim().length > 0
     const knownToolNames = new Set<string>(
-      ((this.ctx as unknown as { tools?: { list?: () => ReadonlyArray<{ name: string }> } }).tools?.list?.() ?? [])
+      ((this.ctx as unknown as { tools?: { getAll?: () => ReadonlyArray<{ name: string }> } }).tools?.getAll?.() ?? [])
         .map(tool => tool.name),
     )
     const visionOnlyAllow = this.config.rhythm.visionEnabled
-      ? ['im_read_image'].filter(name => knownToolNames.has(name))
+      ? ['im_read_image'].filter(name => knownToolNames.size === 0 || knownToolNames.has(name))
       : []
+    const reviewedGroupAllow = GROUP_READONLY_TOOL_ALLOWLIST.filter(name =>
+      (name !== 'im_read_image' || this.config.rhythm.visionEnabled)
+      && (knownToolNames.size === 0 || knownToolNames.has(name)),
+    )
     const restrict = allowPrivateTools
-      ? { deny: ['im_send', 'im_reply', 'im_send_file'].filter(name => knownToolNames.size === 0 || knownToolNames.has(name)) }
+      ? {
+        deny: [
+          'im_send', 'im_reply', 'im_send_file',
+          ...(this.config.rhythm.visionEnabled ? [] : ['im_read_image']),
+        ].filter(name => knownToolNames.size === 0 || knownToolNames.has(name)),
+      }
       : allowReviewedGroupTools
-        ? { allow: [...GROUP_READONLY_TOOL_ALLOWLIST].filter(name => knownToolNames.has(name)) }
+        ? { allow: reviewedGroupAllow }
         : { allow: visionOnlyAllow }
     const { sessionId } = await host.ensure({
       key,
@@ -228,9 +240,12 @@ export class OneBotRoute {
           },
         },
       })
-      await event.deliver(sessionId, { mode: 'followup' })
+      await event.deliver(sessionId, { mode: 'followup', media: this.config.rhythm.visionEnabled })
       const reply = await promise
-      if (reply && !this.closed) await this.publish(chat, message.key, sessionId, reply)
+      const quotePrefix = `${ref.id}:`
+      const quoteIdx = ref.type === 'group' ? message.key.lastIndexOf(quotePrefix) : -1
+      const quoteMessageId = quoteIdx !== -1 ? message.key.slice(quoteIdx + quotePrefix.length) : undefined
+      if (reply && !this.closed) await this.publish(chat, message.key, sessionId, reply, quoteMessageId)
       return { kind: 'handled', by: OWNER, sessions: [sessionId] }
     } finally {
       clearTimeout(timeout)
@@ -238,7 +253,13 @@ export class OneBotRoute {
     }
   }
 
-  private async publish(chat: ImChatKey, input: string, id: SessionId, reply: Reply): Promise<void> {
+  private async publish(
+    chat: ImChatKey,
+    input: string,
+    id: SessionId,
+    reply: Reply,
+    quoteMessageId?: string,
+  ): Promise<void> {
     try {
       if (!await this.ctx.sessions.flush(reply.session) || this.closed || !this.writable(this.ctx.im.sessions.get(id), chat)) return
       const sanitized = sanitizeOutboundReply(reply.text)
@@ -253,15 +274,18 @@ export class OneBotRoute {
           meme?: { dataUri: string }
         }>
       } | undefined
+      const isGroup = chat.includes('|group:')
       if (typeof memesGetter?.extractAndPickMeme === 'function') {
         const extracted = await memesGetter.extractAndPickMeme(sanitized, {
           chatKey: chat,
-          isGroup: chat.includes('|group:'),
+          isGroup,
         })
         cleanText = extracted.cleanText
         memeDataUri = extracted.meme?.dataUri
       }
 
+      const attachQuote = isGroup && this.config.rhythm.groupQuoteReplyEnabled && quoteMessageId !== undefined
+      let quoteConsumed = false
       const delayMs = this.config.rhythm.bubbleDelayMs
       if (cleanText.length > 0) {
         const bubbles = splitIntoBubbles(cleanText, {
@@ -276,7 +300,11 @@ export class OneBotRoute {
             if (this.closed) return
           }
           const operationId = i === 0 ? `${OWNER}:${id}:${input}` : `${OWNER}:${id}:${input}:b${i}`
-          const result = await this.ctx.im.send(chat, h.text(bubble), { session: id, operationId })
+          const fragment = attachQuote && !quoteConsumed
+            ? [h('quote', { id: quoteMessageId }), h.text(bubble)]
+            : h.text(bubble)
+          if (attachQuote && !quoteConsumed) quoteConsumed = true
+          const result = await this.ctx.im.send(chat, fragment, { session: id, operationId })
           if (result.status !== 'confirmed') this.ctx.logger.warn('OneBot reply status: %s.', result.status)
         }
       }
@@ -285,7 +313,10 @@ export class OneBotRoute {
           await new Promise<void>((resolve) => { setTimeout(resolve, delayMs) })
           if (this.closed) return
         }
-        const memeResult = await this.ctx.im.send(chat, h('img', { src: memeDataUri }), {
+        const memeFragment = attachQuote && !quoteConsumed
+          ? [h('quote', { id: quoteMessageId }), h('img', { src: memeDataUri })]
+          : h('img', { src: memeDataUri })
+        const memeResult = await this.ctx.im.send(chat, memeFragment, {
           session: id,
           operationId: `${OWNER}:${id}:${input}:meme`,
         })

@@ -1,5 +1,6 @@
-import { readFile, stat } from 'node:fs/promises'
-import { extname } from 'node:path'
+import { readFile, realpath, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { extname, resolve, sep } from 'node:path'
 import { Bot, PlatformError, createRenderReport, h, normalize, toText } from '@deepseek-ai/cordis-plugin-im-core'
 import type { Context, Fragment, SendResult, Target } from '@deepseek-ai/cordis-plugin-im-core'
 import { MessageDebouncer } from './chat-rhythm.ts'
@@ -17,6 +18,50 @@ function isHttpUrl(url: string | undefined): url is string {
   return /^https?:\/\/\S+$/iu.test(url)
 }
 
+const SENSITIVE_PATH_SEGMENT_RE = /(?:^|[\\/])(?:\.ssh|\.aws|\.gnupg|\.env|credentials|cat_memory|猫猫记忆|system32)(?:$|[\\/])/iu
+const APPROVED_IMAGE_CACHE_RE = new RegExp(
+  '(?:^|[\\\\/])(?:'
+  + 'cache|caches|image|images|img|temp|tmp|nt_qq|tencent\\s+files'
+  + '|snowluma|napcat|onebot|llonebot|lagrange|go-cqhttp|shamrock|hoshiori'
+  + ')(?:$|[\\\\/])',
+  'iu',
+)
+
+function hasImageMagicBytes(bytes: Buffer, mime: string): boolean {
+  if (bytes.length < 12) return false
+  if (mime === 'image/png') {
+    return bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+  }
+  if (mime === 'image/jpeg') {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+  }
+  if (mime === 'image/gif') {
+    return bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38
+  }
+  if (mime === 'image/webp') {
+    return bytes.subarray(0, 4).toString('ascii') === 'RIFF'
+      && bytes.subarray(8, 12).toString('ascii') === 'WEBP'
+  }
+  return false
+}
+
+function isApprovedLocalImagePath(resolvedPath: string): boolean {
+  if (SENSITIVE_PATH_SEGMENT_RE.test(resolvedPath)) return false
+  const normalized = resolvedPath.toLowerCase()
+  const allowedRoots = [
+    tmpdir(),
+    process.env.DSH_HOME,
+    process.env.APPDATA,
+    process.env.LOCALAPPDATA,
+  ]
+    .filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+    .map(entry => `${resolve(entry).toLowerCase()}${sep}`)
+  const inTmp = allowedRoots[0] !== undefined && normalized.startsWith(allowedRoots[0])
+  if (inTmp) return true
+  if (APPROVED_IMAGE_CACHE_RE.test(resolvedPath)) return true
+  return false
+}
+
 /** Bridge OneBot messages and explicit Satori chat targets. */
 export class OneBot extends Bot<OneBotConfig> {
   private readonly transport: ReverseWebSocket
@@ -24,7 +69,8 @@ export class OneBot extends Bot<OneBotConfig> {
   readonly imageCache = new ImageContextCache()
   readonly groupGate: GroupReplyGate
   private readonly debouncer: MessageDebouncer<OneBotMessage>
-  private readonly pendingGroupQuoteIds = new Map<string, string>()
+  private readonly groupTriggerSenders = new Map<string, string>()
+  private readonly countedGroupReplies = new Set<string>()
 
   constructor(ctx: Context, config: OneBotConfig, verifier?: string, warn = (message: string) => { ctx.logger.warn(message) }) {
     super(ctx, config, { id: botId(config.selfId), platform: 'qq', adapter: 'onebot11' })
@@ -112,21 +158,19 @@ export class OneBot extends Bot<OneBotConfig> {
         ...(value.images ? { imageCount: value.images.length, images: value.images } : {}),
       })
       const decision = this.groupGate.shouldReply(value.groupId, {
-        text: enrichedText,
+        text: value.text,
         senderId: value.userId,
         ...(value.mentionsSelf ? { mentionsSelf: true } : {}),
         now: value.time,
       })
       if (!decision.allowed) return
-      if (decision.reason === 'active'
-        && this.config.rhythm.groupJudgeProvider.trim().length > 0
-        && this.config.rhythm.groupJudgeModel.trim().length > 0) {
+      if (decision.reason === 'active') {
+        const judgeProvider = this.config.rhythm.groupJudgeProvider.trim()
+        const judgeModel = this.config.rhythm.groupJudgeModel.trim()
+        if (judgeProvider.length === 0 || judgeModel.length === 0) return
         const worthy = await judgeGroupReply(
           this.ctx,
-          {
-            provider: this.config.rhythm.groupJudgeProvider.trim(),
-            model: this.config.rhythm.groupJudgeModel.trim(),
-          },
+          { provider: judgeProvider, model: judgeModel },
           {
             ...(recentContext === undefined ? {} : { recentContext }),
             senderName: value.senderName ?? value.userId,
@@ -135,10 +179,7 @@ export class OneBot extends Bot<OneBotConfig> {
         )
         if (!worthy) return
       }
-      this.groupGate.recordReply(value.groupId, value.time, value.userId)
-      if (this.config.rhythm.groupQuoteReplyEnabled) {
-        this.pendingGroupQuoteIds.set(value.chatId, value.messageId)
-      }
+      this.rememberGroupTriggerSender(value.groupId, value.messageId, value.userId)
       // If the speaker just sent an image in the last 60s and followed up with text, attach up to 2 recent images
       let groupDispatchValue = valueWithQuoteImages
       if ((groupDispatchValue.images?.length ?? 0) === 0 && this.config.rhythm.visionEnabled) {
@@ -155,9 +196,10 @@ export class OneBot extends Bot<OneBotConfig> {
           groupDispatchValue = { ...groupDispatchValue, images: recentSenderImages }
         }
       }
+      const speakerHeader = `[当前发言] ${value.senderName ?? value.userId}(${value.userId}): ${enrichedText}`
       const outboundText = recentContext === undefined
-        ? enrichedText
-        : `${recentContext}\n\n[当前发言] ${value.senderName ?? value.userId}(${value.userId}): ${enrichedText}`
+        ? speakerHeader
+        : `${recentContext}\n\n${speakerHeader}`
       await this.dispatchToSatori(groupDispatchValue, outboundText)
       return
     }
@@ -187,11 +229,13 @@ export class OneBot extends Bot<OneBotConfig> {
         message_id: Number.isSafeInteger(rawId) ? rawId : refId,
       }))
       if (data === undefined) return undefined
-      // B4: Verify the fetched quoted message belongs to the same authorized chat before exposing it to the model.
+      // B4: Verify the fetched quoted message belongs to the same authorized chat and message type.
       if (value.source === 'group') {
+        if (data.message_type !== undefined && data.message_type !== 'group') return undefined
         const fetchedGroup = data.group_id !== undefined ? String(data.group_id).trim() : undefined
         if (fetchedGroup !== value.groupId) return undefined
       } else {
+        if (data.message_type !== undefined && data.message_type !== 'private') return undefined
         const fetchedUser = data.user_id !== undefined ? String(data.user_id).trim() : undefined
         if (fetchedUser !== value.userId && fetchedUser !== this.selfId) return undefined
       }
@@ -264,10 +308,15 @@ export class OneBot extends Bot<OneBotConfig> {
         }
         const mime = mimeByExt[ext]
         if (mime !== undefined) {
-          const info = await stat(localPath)
-          if (info.isFile() && info.size > 0 && info.size <= 5 * 1024 * 1024) {
-            const bytes = await readFile(localPath)
-            return `data:${mime};base64,${bytes.toString('base64')}`
+          const resolved = await realpath(localPath)
+          if (isApprovedLocalImagePath(resolved)) {
+            const info = await stat(resolved)
+            if (info.isFile() && info.size > 0 && info.size <= 5 * 1024 * 1024) {
+              const bytes = await readFile(resolved)
+              if (hasImageMagicBytes(bytes, mime)) {
+                return `data:${mime};base64,${bytes.toString('base64')}`
+              }
+            }
           }
         }
       }
@@ -292,6 +341,15 @@ export class OneBot extends Bot<OneBotConfig> {
     )
   }
 
+  private rememberGroupTriggerSender(groupId: string, msgId: string, userId: string): void {
+    const key = `${groupId}:${msgId}`
+    this.groupTriggerSenders.set(key, userId)
+    if (this.groupTriggerSenders.size > 256) {
+      const oldest = this.groupTriggerSenders.keys().next().value
+      if (oldest !== undefined) this.groupTriggerSenders.delete(oldest)
+    }
+  }
+
   private async dispatchToSatori(value: OneBotMessage, outboundText: string): Promise<void> {
     const id = `${value.chatId}:${value.messageId}`
     const children: Fragment[] = [h.text(outboundText)]
@@ -310,7 +368,8 @@ export class OneBot extends Bot<OneBotConfig> {
       id, type: 'message', timestamp: value.time,
       message: {
         id, time: value.time, chat: { id: value.chatId, type: value.source === 'group' ? 'group' : 'direct' },
-        sender: { id: value.userId }, content: h('message', ...children),
+        sender: { id: value.userId, ...(value.senderName === undefined ? {} : { name: value.senderName }) },
+        content: h('message', ...children),
         mentions: { all: false, self: Boolean(value.mentionsSelf), users: [] }, referrer: undefined,
       },
     }))
@@ -325,8 +384,14 @@ export class OneBot extends Bot<OneBotConfig> {
     type SatoriNode = { type?: string; attrs?: Record<string, unknown>; children?: readonly unknown[] }
     const imageSegments: Array<{ type: string; data: Record<string, string> }> = []
     const textParts: string[] = []
+    let quoteId: string | undefined
     const walkNodes = (nodes: readonly SatoriNode[]): void => {
       for (const node of nodes) {
+        if (node.type === 'quote' && typeof node.attrs?.id === 'string') {
+          const parsedQuote = messageId(node.attrs.id)
+          if (parsedQuote !== undefined && quoteId === undefined) quoteId = parsedQuote
+          continue
+        }
         if (node.type === 'img' && typeof node.attrs?.src === 'string') {
           const src = node.attrs.src.trim()
           const b64Idx = src.indexOf(';base64,')
@@ -352,12 +417,10 @@ export class OneBot extends Bot<OneBotConfig> {
     }
     const rootNodes = Array.isArray(content) ? (content as readonly SatoriNode[]) : [content as unknown as SatoriNode]
     walkNodes(rootNodes)
-    const text = imageSegments.length > 0 ? textParts.join('') : toText(content)
+    const text = (imageSegments.length > 0 || quoteId !== undefined) ? textParts.join('') : toText(content)
     if ((!text.trim() && imageSegments.length === 0) || Buffer.byteLength(text) > 8192) {
       throw new PlatformError('limit', 'OneBot reply is empty or exceeds the text limit.', { published: 'no' })
     }
-    const quoteId = target.chat.type === 'group' ? this.pendingGroupQuoteIds.get(target.chat.id) : undefined
-    if (quoteId !== undefined) this.pendingGroupQuoteIds.delete(target.chat.id)
     const segments: Array<{ type: string; data: Record<string, string> }> = [
       ...(quoteId === undefined ? [] : [{ type: 'reply', data: { id: quoteId } }]),
       ...(text.trim() ? [{ type: 'text', data: { text } }] : []),
@@ -370,15 +433,27 @@ export class OneBot extends Bot<OneBotConfig> {
     const id = messageId(object(data)?.message_id)
     if (id === undefined) throw new PlatformError('fatal', 'OneBot success response has no usable message ID.')
     const time = Date.now()
-    if (target.chat.type === 'group' && target.chat.id.startsWith('group:') && text.trim().length > 0) {
+    if (target.chat.type === 'group' && target.chat.id.startsWith('group:')) {
       const groupId = target.chat.id.slice('group:'.length)
-      this.groupBuffer.record(groupId, {
-        messageId: id,
-        userId: this.selfId,
-        senderName: '星瑶(你)',
-        text: text.trim(),
-        timestamp: time,
-      })
+      const replyKey = quoteId !== undefined ? `${groupId}:${quoteId}` : `${groupId}:${id}`
+      if (!this.countedGroupReplies.has(replyKey)) {
+        this.countedGroupReplies.add(replyKey)
+        if (this.countedGroupReplies.size > 256) {
+          const oldest = this.countedGroupReplies.values().next().value
+          if (oldest !== undefined) this.countedGroupReplies.delete(oldest)
+        }
+        const triggerSenderId = quoteId !== undefined ? this.groupTriggerSenders.get(replyKey) : undefined
+        this.groupGate.recordReply(groupId, time, triggerSenderId)
+      }
+      if (text.trim().length > 0) {
+        this.groupBuffer.record(groupId, {
+          messageId: id,
+          userId: this.selfId,
+          senderName: '星瑶(你)',
+          text: text.trim(),
+          timestamp: time,
+        })
+      }
     }
     const kind = imageSegments.length > 0 && !text.trim() ? 'image' : 'text'
     const result: SendResult = {

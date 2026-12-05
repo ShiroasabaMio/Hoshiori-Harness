@@ -54,13 +54,12 @@ export function decode(event: Record<string, unknown>, selfId: string): OneBotMe
     }
     if (segment?.type === 'reply') {
       const refId = messageId(data?.id)
-      if (refId === undefined) return
-      replyToMessageId = refId
+      if (refId !== undefined) replyToMessageId = refId
       continue
     }
     if (segment?.type === 'at' && (typeof data?.qq === 'string' || typeof data?.qq === 'number')) {
       const targetQq = String(data.qq).trim()
-      if (!targetQq) return
+      if (!targetQq) continue
       if (targetQq === selfId) mentionsSelf = true
       else parts.push(`@${targetQq} `)
       continue
@@ -68,7 +67,10 @@ export function decode(event: Record<string, unknown>, selfId: string): OneBotMe
     if (segment?.type === 'image' && data !== undefined) {
       const url = typeof data.url === 'string' && data.url.trim() ? data.url.trim() : undefined
       const file = typeof data.file === 'string' && data.file.trim() ? data.file.trim() : undefined
-      if (url === undefined && file === undefined) return
+      if (url === undefined && file === undefined) {
+        parts.push('[图片]')
+        continue
+      }
       const summary = typeof data.summary === 'string' && data.summary.trim() ? data.summary.trim() : undefined
       images.push({
         ...(file === undefined ? {} : { file }),
@@ -104,8 +106,13 @@ export function decode(event: Record<string, unknown>, selfId: string): OneBotMe
     }
     // Ignore other auxiliary OneBot segments without dropping the rest of the message.
   }
-  const text = parts.join('')
-  if (!text.trim() || Buffer.byteLength(text) > 8192) return
+  let text = parts.join('')
+  if (!text.trim()) {
+    if (mentionsSelf) text = '[提到你]'
+    else if (replyToMessageId !== undefined) text = '[引用回复]'
+    else return
+  }
+  if (Buffer.byteLength(text) > 8192) return
   const sender = object(event.sender)
   const card = typeof sender?.card === 'string' ? sender.card.trim() : ''
   const nickname = typeof sender?.nickname === 'string' ? sender.nickname.trim() : ''

@@ -49,6 +49,8 @@ export interface ImageContextCacheOptions {
 
 const DEFAULT_MAX_MESSAGES = 40
 const DEFAULT_MAX_AGE_MS = 30 * 60 * 1000
+const DEFAULT_STORAGE_MAX_MESSAGES = 100
+const DEFAULT_STORAGE_MAX_AGE_MS = 240 * 60 * 1000
 const DEFAULT_MAX_RENDER_CHARS = 3200
 const DEFAULT_IMAGE_TTL_MS = 90_000
 const DEFAULT_IMAGE_MAX_ITEMS = 16
@@ -57,12 +59,16 @@ const DEFAULT_IMAGE_MAX_ITEMS = 16
 export class GroupContextBuffer {
   private readonly maxMessages: number
   private readonly maxAgeMs: number
+  private readonly defaultRenderMaxMessages: number
+  private readonly defaultRenderWindowMs: number
   private readonly maxRenderChars: number
   private readonly groups = new Map<string, GroupMessageEntry[]>()
 
   constructor(options: GroupContextBufferOptions = {}) {
-    this.maxMessages = Math.max(1, options.maxMessages ?? DEFAULT_MAX_MESSAGES)
-    this.maxAgeMs = Math.max(1_000, options.maxAgeMs ?? DEFAULT_MAX_AGE_MS)
+    this.defaultRenderMaxMessages = Math.max(1, options.maxMessages ?? DEFAULT_MAX_MESSAGES)
+    this.defaultRenderWindowMs = Math.max(1_000, options.maxAgeMs ?? DEFAULT_MAX_AGE_MS)
+    this.maxMessages = Math.max(this.defaultRenderMaxMessages, DEFAULT_STORAGE_MAX_MESSAGES)
+    this.maxAgeMs = Math.max(this.defaultRenderWindowMs, DEFAULT_STORAGE_MAX_AGE_MS)
     this.maxRenderChars = Math.max(200, options.maxRenderChars ?? DEFAULT_MAX_RENDER_CHARS)
   }
 
@@ -102,12 +108,16 @@ export class GroupContextBuffer {
   ): string | undefined {
     const now = options.now ?? Date.now()
     let entries = this.getRecent(groupId, now, options.excludeMessageId)
-    if (options.windowMs !== undefined && options.windowMs > 0) {
-      const cutoff = now - options.windowMs
-      entries = entries.filter(item => item.timestamp >= cutoff)
-    }
-    if (options.maxMessages !== undefined && options.maxMessages > 0 && entries.length > options.maxMessages) {
-      entries = entries.slice(entries.length - options.maxMessages)
+    const effectiveWindowMs = options.windowMs !== undefined && options.windowMs > 0
+      ? options.windowMs
+      : this.defaultRenderWindowMs
+    const cutoff = now - effectiveWindowMs
+    entries = entries.filter(item => item.timestamp >= cutoff)
+    const effectiveMaxMessages = options.maxMessages !== undefined && options.maxMessages > 0
+      ? options.maxMessages
+      : this.defaultRenderMaxMessages
+    if (entries.length > effectiveMaxMessages) {
+      entries = entries.slice(entries.length - effectiveMaxMessages)
     }
     if (entries.length === 0) return undefined
     const budget = options.maxChars ?? this.maxRenderChars

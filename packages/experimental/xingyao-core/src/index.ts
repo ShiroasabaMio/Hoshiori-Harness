@@ -507,6 +507,17 @@ export default class XingyaoService extends Service {
   async bindRelation(input: RelationBinding): Promise<RelationRecord> {
     const fields = relationInput.parse(input)
     return this.enqueueWrite(async () => {
+      const targetKey = keyOf(fields)
+      const isGroupTarget = fields.externalUserId.startsWith('group:')
+      for (const [existingKey, existing] of this.relations.table('relations').entries()) {
+        if (existingKey === targetKey) continue
+        if (existing.relationId !== fields.relationId) continue
+        if (isGroupTarget || existing.externalUserId.startsWith('group:')) {
+          throw new Error(
+            `Relation ID "${fields.relationId}" is already bound to "${existing.externalUserId}"; group relations must use a unique relationId to prevent cross-chat memory leakage.`,
+          )
+        }
+      }
       const current = this.resolveRelation(fields)
       const sameRelation = current?.relationId === fields.relationId
       const record = Object.freeze({
@@ -514,7 +525,7 @@ export default class XingyaoService extends Service {
         lastSeenAt: sameRelation ? current.lastSeenAt : null,
         interactionCount: sameRelation ? current.interactionCount : 0,
       })
-      await this.relations.table('relations').put(keyOf(record), record)
+      await this.relations.table('relations').put(targetKey, record)
       return record
     })
   }
