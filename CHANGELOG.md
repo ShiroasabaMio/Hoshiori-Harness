@@ -2,10 +2,20 @@
 
 ## v0.2.2（2026-12-05）
 
+### 前端产品层解耦（`ui-hoshiori`）
+- 新增独立前端插件包 `@deepseek-ai/dsh-client-ui-hoshiori`，将星瑶空间、统一记忆 UI、QQ 通道、协议端管理、表情包、诊断面板、品牌资产与独立语言包从 `ui-settings-general` 完整拆出；禁用 `ui-hoshiori` 后原版设置、聊天与日程均可独立启动。
+- 移除桌面端星瑶空间重复的「概览」标签；新增中文插件开发指南 [docs/hoshiori-plugin-guide.md](docs/hoshiori-plugin-guide.md)。
+
 ### 可插拔 OneBot 协议端侦测与一键拉起插件
 - 新增独立插件 `@deepseek-ai/dsh-hoshiori-onebot-bridge`，与 `hoshiori-onebot` 核心解耦；内置 **SnowLuma / NapCat / Lagrange.OneBot / 自定义协议端** 4 套预设模板。
 - 支持本机端口状态探测、启动前 QQ 进程占用冲突检测、无黑窗脱离会话后台拉起（Hoshiori 重启也不中断协议端）以及自动脱敏的启动日志查看。
 - 星瑶空间 → **通信 → 协议端管理** 新增可视化状态条、一键拉起、打开管理页与模板切换面板。
+
+### QQ 看图、表情包与统一记忆库体验修复
+- **QQ 群聊/私聊看图全链路修复**：开启视觉时在私聊与群聊均直接放行只读的 `im_read_image`（不再被默认工具限制或 `im_*` 规则误拦截）；将 `im` 单条消息体积上限 `maxInputBytes` 由 `256 KB` 提升至 `8 MB`；补充 `get_image` 本地路径读取兜底与 `[图片 #编号]` 提示词指引。
+- **表情包发送去 `[image]` 占位符**：修复 Satori `toText()` 把 `<img>` 节点转成字面量 `[image]` 一起发出的问题。
+- **统一记忆库 UI 与默认配置统一**：`web-app` 默认启用 `unifiedMemory: true`、`obsidianWriteBack: false`，记忆设置页全面替换旧 Obsidian 文案与开关；人格预设简介上限放宽至 `4096` 字。
+- **运行日志自动脱敏落盘**：Core 实时日志自动脱敏同步写入 `~/.hoshiori/logs/runtime-latest.log`（超过 2 MB 自动轮转），并修复 `Error` 对象打印为 `[object Object]` 的问题。
 
 ---
 
