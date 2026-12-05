@@ -12,8 +12,8 @@ declare module '@deepseek-ai/dsh-llm/types' {
 
 import type { LlmCallConfig } from '@deepseek-ai/dsh-llm'
 
-/** Summary prompt and checkpoint framing style. */
-export type CompactionSummaryStyle = 'coding' | 'companion'
+/** Summary prompt and checkpoint framing style (`'coding'` built-in, or any registered template name). */
+export type CompactionSummaryStyle = string
 
 /** Policy fields shared by the default policy and exact model overrides. */
 export interface CompactionPolicyConfig {

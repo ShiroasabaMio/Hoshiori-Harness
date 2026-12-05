@@ -5,11 +5,21 @@
  * main panel (`id: 'xingyao'`) in Hoshiori's App Shell.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-api-remote-access/client'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-client-connection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {} from '@deepseek-ai/dsh-schedule/client'
 import type { HoshioriKey } from '../locales.ts'
 import { createSpaceStore } from './space-store.ts'
 import { DesktopWorkspaceBar, type DesktopWorkspaceInjected } from './DesktopWorkspaceBar.tsx'
+import {
+  OperationsSchedule,
+  type OperationsScheduleInjected,
+  type OperationsScheduleSnapshot,
+} from './OperationsSchedule.tsx'
 import {
   XingyaoPanelIcon,
   XingyaoSpacePage,
@@ -102,4 +112,57 @@ export function registerHoshioriWorkspace(
     label: () => t('xingyao.nav'),
     locale: localeNamespace,
   }, XingyaoPanelIcon))
+
+  // Consume the Host schedule catalog directly from ui-hoshiori so ui-schedule
+  // remains completely decoupled from Hoshiori's Operations home.
+  ctx.inject(['remote', 'remote.schedule', 'remoteAccess'], (scheduleCtx) => {
+    scheduleCtx.remoteAccess.whenAccess('schedule/catalog', function* () {
+      let snapshot: OperationsScheduleSnapshot = { status: 'loading', records: [] }
+      let disposed = false
+      let requestId = 0
+      const listeners = new Set<() => void>()
+      const notify = (): void => {
+        for (const listener of listeners) listener()
+      }
+      const load = async (): Promise<void> => {
+        const current = ++requestId
+        try {
+          const result = await scheduleCtx.remote.schedule.catalog()
+          if (disposed || current !== requestId) return
+          snapshot = result.ok
+            ? { status: 'ready', records: result.value }
+            : { status: 'error', records: snapshot.records }
+        } catch {
+          if (disposed || current !== requestId) return
+          snapshot = { status: 'error', records: snapshot.records }
+        }
+        notify()
+      }
+      const catalog: HostObservable<OperationsScheduleSnapshot> = {
+        getSnapshot: () => snapshot,
+        subscribe: (listener) => {
+          listeners.add(listener)
+          return () => { listeners.delete(listener) }
+        },
+      }
+      const stopChanged = scheduleCtx.remote.$on('schedule/changed', () => { void load() })
+      const stopReset = scheduleCtx.on('connection/reset', () => { void load() })
+      yield () => {
+        disposed = true
+        stopChanged()
+        stopReset()
+        listeners.clear()
+      }
+      void load()
+      yield scheduleCtx.slots.inject('hoshiori.operations.schedule', () => scheduleCtx.slots.register({
+        name: 'hoshiori.operations.schedule',
+        locale: localeNamespace,
+        inject: (): OperationsScheduleInjected => ({
+          hooks: { catalog },
+          onRetry: load,
+          openSchedules,
+        }),
+      }, OperationsSchedule))
+    })
+  })
 }

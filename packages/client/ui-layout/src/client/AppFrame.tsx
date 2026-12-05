@@ -51,52 +51,6 @@ function CenterColumn(props: { children?: ReactNode; inert: boolean }) {
   return <div className={css.centerCol} {...inertProps(props.inert)}>{props.children}</div>
 }
 
-/** Live HUD telemetry ticker inspired by anime-tech OS dashboards. */
-function HudTelemetryBar({ usePanelInfo }: Pick<PropsRuntime<'root'>, 'usePanelInfo'>) {
-  const panelId = usePanelInfo(info => info.activePanelId)
-  const [clock, setClock] = useState(() => {
-    const now = new Date()
-    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-  })
-
-  useEffect(() => {
-    const update = () => {
-      const now = new Date()
-      setClock(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`)
-    }
-    const id = window.setInterval(update, 30_000)
-    return () => { window.clearInterval(id) }
-  }, [])
-
-  const viewLabel = panelId === null
-    ? 'DIALOGUE'
-    : panelId === 'xingyao'
-      ? 'XINGYAO LOBBY'
-      : panelId.toUpperCase()
-
-  return (
-    <header className={css.hudTicker} aria-label="Hoshiori Telemetry">
-      <div className={css.hudTickerLeft}>
-        <svg className={css.hudTickerStar} width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M8 1L9.8 6.2L15 8L9.8 9.8L8 15L6.2 9.8L1 8L6.2 6.2Z" fill="currentColor" />
-        </svg>
-        <span className={css.hudTickerBrand}>@HOSHIORI</span>
-        <span className={css.hudTickerSep} aria-hidden="true">|</span>
-        <span className={css.hudTickerMeta}>星織り // {viewLabel}</span>
-      </div>
-      <div className={css.hudTickerTrack} aria-hidden="true">
-        <span className={css.hudTickerLine} />
-        <span className={css.hudTickerMarker} />
-      </div>
-      <div className={css.hudTickerRight}>
-        <span className={css.hudTickerMeta}>{clock}</span>
-        <span className={css.hudTickerDot} aria-hidden="true" />
-        <span className={css.hudTickerSubject}>XINGYAO · 星瑶</span>
-      </div>
-    </header>
-  )
-}
-
 /** Subscribe to the main key without subscribing the column frame to each panel id. */
 function MainPanel({ usePanelInfo, renderSlot }: Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'main'>) {
   const panelId = usePanelInfo(info => info.activePanelId)
@@ -372,7 +326,7 @@ export function AppFrame({
       {drawer && <div className={css.drawerMask} data-sidebar-mask aria-hidden="true"
         onClick={drawerOpen ? () => { actions.toggleSidebar() } : undefined} />}
       <div className={css.headerSeat} {...inertProps(drawerOpen)}>
-        {renderSlot('shell.header', {}, { fallback: <HudTelemetryBar usePanelInfo={usePanelInfo} /> })}
+        {renderSlot('shell.header', {})}
       </div>
       <div className={css.sidebarCol} hidden={subjectScene}
         style={drawer ? { width: sidebarWidth } : undefined}

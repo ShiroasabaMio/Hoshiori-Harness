@@ -32,11 +32,23 @@ import {
 } from './region.ts'
 import { summarizeWithLlm } from './summarizer.ts'
 import type { SummarizationInput, SummaryResult, SummaryRoute } from './summarizer.ts'
+import { subscribeCompactionPolicyUpdates } from './extensions.ts'
 import type {
   BasicCompactionConfig,
   ModelCompactPolicyConfig,
   ResolvedConfig,
 } from './types.ts'
+
+export {
+  getCompactionSummaryTemplate,
+  notifyCompactionPolicyChanged,
+  registerCompactionPolicyResolver,
+  registerCompactionSummaryTemplate,
+} from './extensions.ts'
+export type {
+  CompactionPolicyResolver,
+  CompactionSummaryTemplate,
+} from './extensions.ts'
 
 export type {
   BasicCompactionConfig,
@@ -110,7 +122,7 @@ const retainRatioSchema = z.number()
 const retainTokensSchema = z.number().step(1).min(0)
 const summarizationProviderSchema = z.string()
 const summarizationModelSchema = z.string()
-const summaryStyleSchema = z.union([z.const('coding'), z.const('companion')])
+const summaryStyleSchema = z.string()
 const maxTokensSchema = z.number().step(1).min(1)
 const compactionRetriesSchema = z.number().step(1).min(0)
 const maxOverflowRetriesSchema = z.number().step(1).min(0)
@@ -170,36 +182,22 @@ export class BasicCompactionEngine extends CompactionEngine {
   constructor(ctx: Context, config: BasicCompactionConfig = {}) {
     super(ctx)
     this.config = resolveConfig(config)
-    const rootCtx = ((ctx as unknown as { root?: Context }).root ?? ctx) as unknown as {
-      get?: (name: string) => unknown
-      on?: (event: string, listener: (patch: Partial<BasicCompactionConfig>) => void) => () => void
-    }
-    const hostPolicySource = rootCtx.get?.('xingyaoMemory') as {
-      getCompactionRuntimePatch?: () => Partial<BasicCompactionConfig> | undefined
-    } | undefined
-    const initialPatch = hostPolicySource?.getCompactionRuntimePatch?.()
-    if (initialPatch !== undefined) {
-      try {
-        this.updateRuntimePolicy(initialPatch)
-      } catch (error) {
-        ctx.logger.warn('Ignoring invalid host compaction policy override: %s', String(error))
-      }
-    }
-    const offPolicy = rootCtx.on?.('xingyao/compaction-policy', (patch) => {
+    const unsubscribePolicy = subscribeCompactionPolicyUpdates(ctx, (patch) => {
       try {
         this.updateRuntimePolicy(patch)
       } catch (error) {
         ctx.logger.warn('Ignoring invalid runtime compaction policy update: %s', String(error))
       }
     })
-    if (typeof offPolicy === 'function') ctx.effect(() => offPolicy)
+    ctx.effect(() => unsubscribePolicy)
     this.answeredRoute = this.ctx.sessionProjections.register(answeredRouteProjectionDefinition)
     if (this.config.auto) this._registerAutomaticCompaction()
   }
 
   /**
-   * Apply validated runtime policy overrides (e.g. from Xingyao Space settings)
-   * without restarting the Core process.
+   * Apply validated runtime policy overrides without restarting the Core process.
+   * @param patch - Partial compaction policy overrides to merge and validate.
+   * @returns The newly validated immutable configuration.
    */
   updateRuntimePolicy(patch: Partial<BasicCompactionConfig>): ResolvedConfig {
     const current: BasicCompactionConfig = {

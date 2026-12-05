@@ -119,71 +119,6 @@
     - id: plugin-inventory
       name: '@deepseek-ai/dsh-host-plugin-inventory'
 
-    # Local OneBot 11 bridge and its isolated IM runtime: disabled by default until
-    # configured through the WebUI Communication Channels settings API.
-    - id: im-http
-      name: '@deepseek-ai/cordis-plugin-http'
-      isolate:
-        http: im
-      config:
-        timeout: 120000
-
-    - id: im-core
-      name: '@deepseek-ai/cordis-plugin-im-core'
-      isolate:
-        http: im
-
-    - id: im
-      name: '@deepseek-ai/dsh-im'
-      isolate:
-        http: im
-      config:
-        sources: []
-        maxInputBytes: 8388608
-
-    - id: xingyao-core
-      name: '@deepseek-ai/dsh-experimental-xingyao-core'
-      inject:
-        - storageDomain
-        - agents
-        - sessions
-        - systemPrompt
-
-    - id: xingyao-memory
-      name: '@deepseek-ai/dsh-experimental-xingyao-memory'
-      inject:
-        - xingyao
-        - storageDomain
-        - sessions
-      config:
-        unifiedMemory: true
-        obsidianWriteBack: false
-
-    - id: hoshiori-qq-preset
-      name: '@deepseek-ai/dsh-agent-preset'
-      config:
-        id: hoshiori-qq
-        plugins:
-          - id: persona
-            name: '@deepseek-ai/dsh-persona'
-            config:
-              prefix: ''
-              suffix: ''
-              includeRuntimeContext: false
-
-    - id: hoshiori-memes
-      name: '@deepseek-ai/dsh-hoshiori-memes'
-    - id: hoshiori-onebot-bridge
-      name: '@deepseek-ai/dsh-hoshiori-onebot-bridge'
-      config: {}
-
-    - id: hoshiori-onebot
-      name: '@deepseek-ai/dsh-hoshiori-onebot'
-      inject:
-        - credentials
-        - profileContext
-      config: {}
-
     # Session commands, cold reads, and live control over Typert Remote.
     - id: session-controller
       name: '@deepseek-ai/dsh-api-session-controller'
@@ -438,9 +373,6 @@
 
     - id: ui-settings-general
       name: '@deepseek-ai/dsh-client-ui-settings-general'
-
-    - id: ui-hoshiori
-      name: '@deepseek-ai/dsh-client-ui-hoshiori'
 
     - id: remote-connection
       name: '@deepseek-ai/dsh-client-remote-connection'

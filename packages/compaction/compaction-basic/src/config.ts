@@ -313,8 +313,8 @@ function validatePolicy(
   if (retainRatio !== undefined && retainTokens !== undefined) {
     throw new Error(`${name}: retainRatio and retainTokens are mutually exclusive`)
   }
-  if (summaryStyle !== undefined && summaryStyle !== 'coding' && summaryStyle !== 'companion') {
-    throw new Error(`${name}.summaryStyle (${JSON.stringify(summaryStyle)}) must be "coding" or "companion"`)
+  if (summaryStyle !== undefined && (typeof summaryStyle !== 'string' || summaryStyle.trim().length === 0)) {
+    throw new Error(`${name}.summaryStyle (${JSON.stringify(summaryStyle)}) must be a non-empty string`)
   }
   if (maxTokens !== undefined) assertPositiveInteger(`${name}.maxTokens`, maxTokens)
   if (compactionRetries !== undefined) {

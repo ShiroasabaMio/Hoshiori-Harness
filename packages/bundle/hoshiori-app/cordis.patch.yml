@@ -1,0 +1,78 @@
+# The dsh-hoshiori-app product bundle patch: mounts Hoshiori's companion backend,
+# isolated IM/OneBot runtime, dedicated QQ preset, meme pack service, and
+# standalone Hoshiori UI plugin over the upstream dsh-web-app layer.
+#
+# Keeping this composition separate from dsh-web-app ensures the upstream web
+# profile starts cleanly with zero Hoshiori product plugins loaded.
+
+- insert:
+    # Isolated IM runtime and local OneBot 11 bridge: disabled by default until
+    # configured through the Hoshiori Communication Channels settings API.
+    - id: im-http
+      name: '@deepseek-ai/cordis-plugin-http'
+      isolate:
+        http: im
+      config:
+        timeout: 120000
+
+    - id: im-core
+      name: '@deepseek-ai/cordis-plugin-im-core'
+      isolate:
+        http: im
+
+    - id: im
+      name: '@deepseek-ai/dsh-im'
+      isolate:
+        http: im
+      config:
+        sources: []
+        maxInputBytes: 8388608
+
+    - id: xingyao-core
+      name: '@deepseek-ai/dsh-experimental-xingyao-core'
+      inject:
+        - storageDomain
+        - agents
+        - sessions
+        - systemPrompt
+
+    - id: xingyao-memory
+      name: '@deepseek-ai/dsh-experimental-xingyao-memory'
+      inject:
+        - xingyao
+        - storageDomain
+        - sessions
+      config:
+        unifiedMemory: true
+        obsidianWriteBack: false
+
+    - id: hoshiori-qq-preset
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: hoshiori-qq
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: ''
+              suffix: ''
+              includeRuntimeContext: false
+
+    - id: hoshiori-memes
+      name: '@deepseek-ai/dsh-hoshiori-memes'
+
+    - id: hoshiori-onebot-bridge
+      name: '@deepseek-ai/dsh-hoshiori-onebot-bridge'
+      config: {}
+
+    - id: hoshiori-onebot
+      name: '@deepseek-ai/dsh-hoshiori-onebot'
+      inject:
+        - credentials
+        - profileContext
+      config: {}
+
+    # Standalone Hoshiori product UI: Xingyao Space, Unified Memory, QQ Channels,
+    # Protocol Bridge manager, Meme packs, and Runtime Diagnostics.
+    - id: ui-hoshiori
+      name: '@deepseek-ai/dsh-client-ui-hoshiori'

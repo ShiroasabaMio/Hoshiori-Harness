@@ -5,6 +5,13 @@ import { once } from 'node:events'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import {
+  notifyCompactionPolicyChanged,
+  registerCompactionPolicyResolver,
+  registerCompactionSummaryTemplate,
+  type BasicCompactionConfig,
+} from '@deepseek-ai/dsh-compaction-basic'
+import { COMPANION_COMPACTION_TEMPLATE } from './compaction-template.ts'
 import type { SubjectSnapshot, TurnCompletedSummary } from '@deepseek-ai/dsh-experimental-xingyao-core'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import { DomainError, type KvTable } from '@deepseek-ai/dsh-storage-domain'
@@ -119,10 +126,6 @@ export interface XingyaoMemorySettingsResponse extends XingyaoMemorySettings {
   readonly obsidianDir: string
 }
 
-interface RuntimeCompactionTarget {
-  updateRuntimePolicy?: (patch: Record<string, unknown>) => unknown
-}
-
 function defaultSettingsFromConfig(options: XingyaoMemoryConfig): XingyaoMemorySettings {
   const idleMs = options.idleConsolidationMs ?? DEFAULT_IDLE_CONSOLIDATION_MS
   return memorySettingsSchema.parse({
@@ -194,8 +197,9 @@ export default class XingyaoMemoryService extends Service {
     const persisted = this.settingsTable.get(SETTINGS_KEY)
     if (persisted !== undefined) {
       this.runtimeSettings = persisted
-      this.syncCompactionRuntimePolicy(persisted)
     }
+    ctx.effect(() => registerCompactionSummaryTemplate('companion', COMPANION_COMPACTION_TEMPLATE))
+    ctx.effect(() => registerCompactionPolicyResolver(ctx, () => this.getCompactionRuntimePatch()))
     const profileCtx = (ctx as unknown as { get?: (name: string) => unknown }).get?.('profileContext') as { dir?: string; home?: string } | undefined
     const ragStorageDir = profileCtx?.dir
       ? `${profileCtx.dir}/xingyao-rag`
@@ -461,8 +465,8 @@ export default class XingyaoMemoryService extends Service {
     return this.getSettings()
   }
 
-  /** Build the normalized compaction policy patch consumed by preset-isolated compaction engines. */
-  getCompactionRuntimePatch(): Record<string, unknown> {
+  /** Build the normalized compaction policy patch consumed via compaction-basic's generic policy resolver. */
+  getCompactionRuntimePatch(): Partial<BasicCompactionConfig> {
     const settings = this.runtimeSettings
     const hasPair = settings.compactionProvider.length > 0 && settings.compactionModel.length > 0
     return {
@@ -476,30 +480,10 @@ export default class XingyaoMemoryService extends Service {
 
   private syncCompactionRuntimePolicy(settings: XingyaoMemorySettings): void {
     void settings
-    const patch = this.getCompactionRuntimePatch()
-    let targetCtx: unknown = this.ctx
     try {
-      const maybeRoot = (this.ctx as unknown as { root?: Context }).root
-      if (maybeRoot !== undefined) targetCtx = maybeRoot
+      notifyCompactionPolicyChanged(this.ctx)
     } catch {
-      targetCtx = this.ctx
-    }
-    const rootCtx = targetCtx as {
-      emit?: (event: string, payload: unknown) => void
-      get?: (name: string) => unknown
-    }
-    try {
-      rootCtx.emit?.('xingyao/compaction-policy', patch)
-    } catch {
-      this.ctx.logger.warn('Failed to broadcast compaction runtime policy to presets.')
-    }
-    const direct = rootCtx.get?.('compaction') as RuntimeCompactionTarget | undefined
-    if (typeof direct?.updateRuntimePolicy === 'function') {
-      try {
-        direct.updateRuntimePolicy(patch)
-      } catch {
-        this.ctx.logger.warn('Failed to sync runtime compaction policy from Xingyao memory settings.')
-      }
+      this.ctx.logger.warn('Failed to notify compaction policy resolvers from Xingyao memory settings.')
     }
   }
 

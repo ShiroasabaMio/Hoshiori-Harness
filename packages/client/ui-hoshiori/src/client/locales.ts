@@ -1,9 +1,36 @@
 /** Standalone Hoshiori product dictionaries for Xingyao Space and Communication Channels. */
 import { spaceEn, spaceZh } from './xingyao/space-copy.ts'
 
+const scheduleSummaryZh = {
+  'schedule.summary.panel': '定时任务',
+  'schedule.summary.nextRun': '下次执行',
+  'schedule.summary.emptyActive': '暂无开启中的定时任务',
+  'schedule.summary.loading': '正在读取定时任务…',
+  'schedule.summary.error': '读取定时任务失败',
+  'schedule.summary.retry': '重试',
+  'schedule.summary.openDetail': '查看任务',
+  'schedule.summary.create': '新建定时任务',
+  'schedule.summary.active': '已开启',
+  'schedule.summary.timeLocale': 'zh-CN',
+} as const
+
+const scheduleSummaryEn = {
+  'schedule.summary.panel': 'Scheduled tasks',
+  'schedule.summary.nextRun': 'Next run',
+  'schedule.summary.emptyActive': 'No active scheduled tasks',
+  'schedule.summary.loading': 'Loading scheduled tasks…',
+  'schedule.summary.error': 'Failed to load scheduled tasks',
+  'schedule.summary.retry': 'Retry',
+  'schedule.summary.openDetail': 'View tasks',
+  'schedule.summary.create': 'New scheduled task',
+  'schedule.summary.active': 'Active',
+  'schedule.summary.timeLocale': 'en-US',
+} as const
+
 /** Simplified Chinese dictionary (key-set source of truth). */
 export const zh = {
   ...spaceZh,
+  ...scheduleSummaryZh,
   'channels.nav': '通信渠道',
   'xingyao.nav': '星瑶空间',
 } satisfies Record<string, string>
@@ -14,6 +41,7 @@ export type HoshioriKey = keyof typeof zh
 /** English dictionary, checked complete against zh. */
 export const en = {
   ...spaceEn,
+  ...scheduleSummaryEn,
   'channels.nav': 'Communication Channels',
   'xingyao.nav': 'Xingyao Space',
 } satisfies Record<HoshioriKey, string>
@@ -21,6 +49,7 @@ export const en = {
 /** Japanese dictionary. */
 export const ja = {
   ...spaceEn,
+  ...scheduleSummaryEn,
   'channels.nav': '通信チャネル',
   'xingyao.nav': '星瑶スペース',
 } satisfies Record<HoshioriKey, string>
@@ -28,6 +57,7 @@ export const ja = {
 /** Spanish dictionary. */
 export const es = {
   ...spaceEn,
+  ...scheduleSummaryEn,
   'channels.nav': 'Communication Channels',
   'xingyao.nav': 'Xingyao Space',
 } satisfies Record<HoshioriKey, string>
@@ -35,6 +65,7 @@ export const es = {
 /** French dictionary. */
 export const fr = {
   ...spaceEn,
+  ...scheduleSummaryEn,
   'channels.nav': 'Canaux de communication',
   'xingyao.nav': 'Espace Xingyao',
 } satisfies Record<HoshioriKey, string>
@@ -42,6 +73,7 @@ export const fr = {
 /** German dictionary. */
 export const de = {
   ...spaceEn,
+  ...scheduleSummaryEn,
   'channels.nav': 'Kommunikationskanäle',
   'xingyao.nav': 'Xingyao-Bereich',
 } satisfies Record<HoshioriKey, string>
@@ -49,6 +81,7 @@ export const de = {
 /** Russian dictionary. */
 export const ru = {
   ...spaceEn,
+  ...scheduleSummaryEn,
   'channels.nav': 'Каналы связи',
   'xingyao.nav': 'Пространство Xingyao',
 } satisfies Record<HoshioriKey, string>
@@ -56,6 +89,7 @@ export const ru = {
 /** Portuguese dictionary. */
 export const pt = {
   ...spaceEn,
+  ...scheduleSummaryEn,
   'channels.nav': 'Canais de comunicação',
   'xingyao.nav': 'Espaço Xingyao',
 } satisfies Record<HoshioriKey, string>

@@ -1,6 +1,7 @@
 /** The private Windows launcher starts this DSH profile over inherited pipes. */
 import { mkdir } from 'node:fs/promises'
 import { request } from 'node:http'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot'
@@ -8,6 +9,9 @@ import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 import { fileURLToPath } from 'node:url'
+
+const require = createRequire(import.meta.url)
+const hoshioriAppPatch = require.resolve('@deepseek-ai/dsh-hoshiori-app/cordis.patch.yml')
 
 const protocol = 'hoshiori-core/1'
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity })
@@ -57,7 +61,10 @@ try {
   const application = await runProfile({
     profile: 'web',
     environment: loadLayeredEnv('hoshiori'),
-    patchFiles: [fileURLToPath(new URL('./desktop.patch.yml', import.meta.url))],
+    patchFiles: [
+      hoshioriAppPatch,
+      fileURLToPath(new URL('./desktop.patch.yml', import.meta.url)),
+    ],
     args: ['--no-open', '--host', start.host],
   })
   shutdown = application.shutdown
