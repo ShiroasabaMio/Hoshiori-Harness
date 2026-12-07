@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HoshioriKey } from '../locales.ts'
 import clsx from 'clsx'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import channelCss from '../channels/CommunicationChannels.module.css'
@@ -51,7 +53,19 @@ export interface MemeImageItem {
 
 const MEMES_BASE = '/api/hoshiori/memes'
 
-async function fetchMemesJson<T>(path: string, init?: RequestInit): Promise<{ ok: true; data: T } | { ok: false; message: string }> {
+const memeSwitches = [
+  { field: 'enabled', label: 'space.memeEnabled', description: 'space.memeEnabledHint' },
+  { field: 'promptInjectionEnabled', label: 'space.memePrompt', description: 'space.memePromptHint' },
+  { field: 'allowInPrivate', label: 'space.memePrivate', description: 'space.memePrivateHint' },
+  { field: 'allowInGroup', label: 'space.memeGroup', description: 'space.memeGroupHint' },
+] as const satisfies ReadonlyArray<{
+  field: keyof Pick<MemeSettings, 'enabled' | 'promptInjectionEnabled' | 'allowInPrivate' | 'allowInGroup'>
+  label: HoshioriKey
+  description: HoshioriKey
+}>
+
+/** Read or update a profile-owned meme settings resource. */
+export async function fetchMemesJson<T>(path: string, init?: RequestInit): Promise<{ ok: true; data: T } | { ok: false; message: string }> {
   try {
     const res = await fetch(`${MEMES_BASE}${path}`, {
       credentials: 'same-origin',
@@ -76,7 +90,8 @@ function assetUrl(packId: string, relPath: string): string {
 /**
  * Visual Meme Pack Manager compatible with AstrBot `meme_manager` pack directories.
  */
-export function MemePacksPanel() {
+export function MemePacksPanel({ t }: PropsLocale<'hoshiori'>) {
+  const switchDescriptionId = useId()
   const [overview, setOverview] = useState<MemeOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -236,62 +251,21 @@ export function MemePacksPanel() {
         </div>
 
         <div className={channelCss.formGrid}>
-          <Switch
-            checked={settings.enabled}
-            disabled={saving}
-            label="启用表情包插件总开关"
-            onChange={(checked) => { void patchSettings({ enabled: checked }) }}
-          />
-          <Switch
-            checked={settings.promptInjectionEnabled}
-            disabled={saving}
-            label="向模型注入可用情绪类别"
-            onChange={(checked) => { void patchSettings({ promptInjectionEnabled: checked }) }}
-          />
-          <Switch
-            checked={settings.allowInPrivate}
-            disabled={saving}
-            label="允许 QQ 私聊发表情包"
-            onChange={(checked) => { void patchSettings({ allowInPrivate: checked }) }}
-          />
-          <Switch
-            checked={settings.allowInGroup}
-            disabled={saving}
-            label="允许 QQ 群聊发表情包"
-            onChange={(checked) => { void patchSettings({ allowInGroup: checked }) }}
-          />
-          <label className={channelCss.field} htmlFor="meme-cooldown">
-            <span className={channelCss.label}>同一聊天冷却时间（秒）</span>
-            <input
-              id="meme-cooldown"
-              type="number"
-              min={0}
-              max={3600}
-              className={channelCss.input}
-              disabled={saving}
-              value={settings.cooldownSec}
-              onChange={(e) => {
-                const v = Math.max(0, Math.min(3600, Math.round(Number(e.target.value) || 0)))
-                void patchSettings({ cooldownSec: v })
-              }}
-            />
-          </label>
-          <label className={channelCss.field} htmlFor="meme-prob">
-            <span className={channelCss.label}>基础触发概率（0 ~ 100%）</span>
-            <input
-              id="meme-prob"
-              type="number"
-              min={0}
-              max={100}
-              className={channelCss.input}
-              disabled={saving}
-              value={Math.round(settings.sendProbability * 100)}
-              onChange={(e) => {
-                const pct = Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0)))
-                void patchSettings({ sendProbability: pct / 100 })
-              }}
-            />
-          </label>
+          {memeSwitches.map(({ field, label, description }) => (
+            <div key={field} className={channelCss.toggleRow}>
+              <div className={channelCss.toggleInfo}>
+                <span className={channelCss.toggleTitle}>{t(label)}</span>
+                <span className={channelCss.toggleDesc} id={switchDescriptionId + field}>{t(description)}</span>
+              </div>
+              <Switch
+                checked={settings[field]}
+                disabled={saving}
+                label={t(label)}
+                describedBy={switchDescriptionId + field}
+                onChange={(checked) => { void patchSettings({ [field]: checked }) }}
+              />
+            </div>
+          ))}
         </div>
       </section>
 

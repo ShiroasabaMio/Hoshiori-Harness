@@ -57,6 +57,12 @@ export { BlockAssembler } from './assembler.ts'
 export { callConfigEquals, isAgentLoopRequest, markAgentLoopRequest } from './call-config.ts'
 export type { ConfigureCall, LlmCallConfig, LlmCallConfigAdapterDefaults, LlmCallControls } from './call-config.ts'
 
+/** Route identity for a transport attempt over one prepared request's input. */
+export type LlmStreamRoute = Pick<GenerateOptions, 'provider' | 'model'>
+
+/** Dispatch a transport attempt while retaining the original conversation input. */
+export type LlmStreamDispatch = (route?: LlmStreamRoute, signal?: AbortSignal) => AsyncIterable<StreamChunk>
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     llm: LlmRuntime
@@ -77,6 +83,13 @@ declare module '@deepseek-ai/cordis' {
      */
     'llm/stream'(this: LlmRuntime, options: GenerateOptions, next: () => AsyncIterable<StreamChunk>): AsyncIterable<StreamChunk>
 
+    /**
+     * Wrap the adapter dispatch after call-level middleware has admitted the request.
+     * @mode waterfall
+     * @param options - The original request, including its cancellation and Session identity.
+     * @param next - Obtain transport dispatch for the same input. An alternate route resolves its own adapter defaults.
+     */
+    'llm/stream-transport'(this: LlmRuntime, options: GenerateOptions, next: () => LlmStreamDispatch): LlmStreamDispatch
   }
 }
 
@@ -1174,7 +1187,18 @@ export class LlmRuntime extends TypertRemoteService {
       this,
       'llm/stream',
       options,
-      () => this.adapterStream(options, prepared),
+      () => this.ctx.waterfall(this, 'llm/stream-transport', options, () =>
+        (route, signal) => {
+          const selectedSignal = signal ?? options.signal
+          if (route === undefined || route.provider === options.provider && route.model === options.model) {
+            return this.adapterStream(
+              selectedSignal === undefined || selectedSignal === options.signal ? options : { ...options, signal: selectedSignal },
+              prepared,
+            )
+          }
+          const { reasoningEffort: _primaryEffort, signal: _signal, ...input } = options
+          return this.adapterStream({ ...input, ...route, ...(selectedSignal === undefined ? {} : { signal: selectedSignal }) })
+        })(),
     )
   }
 }

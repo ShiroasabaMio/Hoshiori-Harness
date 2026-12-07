@@ -89,7 +89,7 @@ export function PortraitStage({ t, active = true }: PortraitStageProps) {
 
   return (
     <figure className={css.character} data-portrait-variant={variant}>
-      <span className={css.artIndex} aria-hidden="true" lang="en">HOSHIYO / PORTRAIT</span>
+      <span className={css.artIndex} aria-hidden="true" lang="en">HOSHIORI / PORTRAIT</span>
       <svg
         className={css.portrait}
         viewBox="0 0 690 460"
@@ -241,19 +241,30 @@ export function PortraitStage({ t, active = true }: PortraitStageProps) {
       </svg>
 
       <div className={css.portraitControls} role="group" aria-label={t('space.portraitSwitcherAria')}>
-        {VARIANTS.map(item => (
-          <button
-            key={item.id}
-            type="button"
-            className={css.portraitControlBtn}
-            aria-pressed={variant === item.id}
-            aria-label={t(item.label)}
-            title={t(item.label)}
-            onClick={() => { selectVariant(item.id) }}
-          >
-            {item.code}
-          </button>
-        ))}
+        {VARIANTS.map((item) => {
+          const isCurrent = variant === item.id
+          const running = isCurrent && active && autoRotate && !pageHidden
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={css.portraitControlBtn}
+              aria-pressed={isCurrent}
+              aria-label={t(item.label)}
+              title={t(item.label)}
+              onClick={() => { selectVariant(item.id) }}
+            >
+              {isCurrent && (
+                <span
+                  key={`${item.id}-${timerEpoch}-${autoRotate ? 'play' : 'pause'}`}
+                  className={running ? css.portraitProgressFill : css.portraitProgressStatic}
+                  style={running ? { animationDuration: `${PORTRAIT_ROTATION_MS}ms` } : undefined}
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+          )
+        })}
         <button
           type="button"
           className={css.portraitToggleBtn}

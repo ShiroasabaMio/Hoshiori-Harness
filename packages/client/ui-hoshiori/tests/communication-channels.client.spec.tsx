@@ -210,6 +210,21 @@ describe('createOneBotApiClient', () => {
 })
 
 describe('CommunicationChannelsSection', () => {
+  it('keeps configuration groups folded initially and preserves a draft when folded', async () => {
+    const api = makeMockApi()
+    render(<CommunicationChannelsSection {...slotBaseProps} api={api} pollIntervalMs={0} />)
+    const connection = await screen.findByRole('button', { name: '连接与鉴权', expanded: false })
+    expect(screen.getByLabelText('监听端口').closest('[hidden]')).not.toBeNull()
+    fireEvent.click(connection)
+    const port = screen.getByLabelText('监听端口') as HTMLInputElement
+    fireEvent.change(port, { target: { value: '6202' } })
+    fireEvent.click(screen.getByRole('button', { name: 'space.collapseAll' }))
+    expect(connection.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(screen.getByRole('button', { name: 'space.expandAll' }))
+    expect(connection.getAttribute('aria-expanded')).toBe('true')
+    expect(port.value).toBe('6202')
+  })
+
   it('loads configuration, shows runtime status, disables unsupported sources, and masks write-only token', async () => {
     const api = makeMockApi()
     render(<CommunicationChannelsSection {...slotBaseProps} api={api} pollIntervalMs={0} />)
@@ -220,6 +235,7 @@ describe('CommunicationChannelsSection', () => {
 
     // Runtime listening state badge
     expect(screen.getAllByText('等待连接').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: 'space.expandAll' }))
 
     // Token input is masked (password) and empty (never echoes existing backend token)
     const tokenInput = screen.getByLabelText(/Access Token/) as HTMLInputElement
@@ -248,7 +264,7 @@ describe('CommunicationChannelsSection', () => {
         },
       }),
     }))
-    render(<CommunicationChannelsSection {...slotBaseProps} api={api} pollIntervalMs={0} />)
+    render(<CommunicationChannelsSection {...slotBaseProps} api={api} initialSection="access" pollIntervalMs={0} />)
 
     await waitFor(() => {
       expect(document.querySelector('[data-empty-whitelist="true"]')).toBeTruthy()
@@ -270,7 +286,7 @@ describe('CommunicationChannelsSection', () => {
 
   it('saves updated config, clears token input after save, and surfaces restartRequired notice', async () => {
     const api = makeMockApi()
-    render(<CommunicationChannelsSection {...slotBaseProps} api={api} pollIntervalMs={0} />)
+    render(<CommunicationChannelsSection {...slotBaseProps} api={api} initialSection="connection" pollIntervalMs={0} />)
 
     await waitFor(() => {
       expect(screen.getByLabelText('监听端口')).toBeTruthy()
@@ -298,7 +314,7 @@ describe('CommunicationChannelsSection', () => {
       error: { status: 409, code: 'REVISION_CONFLICT', message: 'Reload first.', field: 'expectedRevision' },
     })
 
-    render(<CommunicationChannelsSection {...slotBaseProps} api={api} pollIntervalMs={0} />)
+    render(<CommunicationChannelsSection {...slotBaseProps} api={api} initialSection="connection" pollIntervalMs={0} />)
     await waitFor(() => { expect(screen.getByLabelText('监听端口')).toBeTruthy() })
 
     fireEvent.change(screen.getByLabelText('监听端口'), { target: { value: '6202' } })
@@ -315,7 +331,7 @@ describe('CommunicationChannelsSection', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
 
     const api = makeMockApi()
-    render(<CommunicationChannelsSection {...slotBaseProps} api={api} pollIntervalMs={0} />)
+    render(<CommunicationChannelsSection {...slotBaseProps} api={api} initialSection="snowluma" pollIntervalMs={0} />)
 
     await waitFor(() => { expect(screen.getByRole('button', { name: '复制配置片段' })).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: '复制配置片段' }))

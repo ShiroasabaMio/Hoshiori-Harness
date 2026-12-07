@@ -11,6 +11,7 @@ import {
   pingLlmTarget,
   RuntimeLogCollector,
   UsageTelemetryTracker,
+  type ApiPingOptions,
   type ApiPingResult,
   type ApiPingTarget,
   type RuntimeLogLevel,
@@ -21,6 +22,7 @@ import {
   DEFAULT_PERSONA_PRESETS,
   identityDomain,
   identityInput,
+  moduleLayoutDomain,
   personaPresetActionInput,
   personaPresetsDomain,
   relationInput,
@@ -28,6 +30,7 @@ import {
   relationsDomain,
   sessionRouteActionInput,
   sessionRoutesDomain,
+  type ModuleLayout,
   type PersonaPreset,
   type PersonaPresetAction,
   type SessionOverrideRule,
@@ -48,7 +51,7 @@ export type {
   PersonaPreset, PersonaPresetAction, SessionOverrideRule, SessionRouteAction, SessionRouteScope,
 } from './domains.ts'
 export type {
-  ApiPingResult, ApiPingTarget, RuntimeLogEntry, RuntimeLogLevel, RuntimeLogsView,
+  ApiPingOptions, ApiPingResult, ApiPingTarget, RuntimeLogEntry, RuntimeLogLevel, RuntimeLogsView,
   TelemetryCallRecord, TelemetryModelSummary, TelemetryView,
 } from './diagnostics.ts'
 
@@ -69,6 +72,17 @@ export interface ResolvedSessionOverride {
   readonly personaId?: string
   readonly provider?: string
   readonly model?: string
+  readonly fallbackModels?: ReadonlyArray<{ readonly provider: string; readonly model: string }>
+}
+
+/** Saved configuration chosen for a Session and the rules it inherited. */
+export interface SessionSettingsPreview {
+  personaId: string
+  personaRule?: string
+  provider?: string
+  model?: string
+  modelRule?: string
+  fallbackModels?: ReadonlyArray<{ readonly provider: string; readonly model: string }>
 }
 
 type IdentityUpdate = Omit<IdentityProfile, 'subjectId' | 'revision' | 'updatedAt'>
@@ -85,6 +99,7 @@ export default class XingyaoService extends Service {
   private relations!: Domain<typeof relationsDomain>
   private personas!: Domain<typeof personaPresetsDomain>
   private sessionRoutes!: Domain<typeof sessionRoutesDomain>
+  private moduleLayout!: Domain<typeof moduleLayoutDomain>
   private readonly snapshots = new TurnSnapshotManager()
   private readonly logs = new RuntimeLogCollector()
   private readonly telemetry = new UsageTelemetryTracker()
@@ -114,7 +129,14 @@ export default class XingyaoService extends Service {
     ctx.effect(() => () => personas.close())
     const sessionRoutes = this.sessionRoutes = await ctx.storageDomain.open(sessionRoutesDomain)
     ctx.effect(() => () => sessionRoutes.close())
+    const moduleLayout = this.moduleLayout = await ctx.storageDomain.open(moduleLayoutDomain)
+    ctx.effect(() => () => moduleLayout.close())
     await this.seedDefaultPersonas()
+    const profileCtx = (ctx as unknown as { get?: (name: string) => { home?: string } | undefined }).get?.('profileContext')
+    if (typeof profileCtx?.home === 'string' && profileCtx.home.trim().length > 0) {
+      await this.telemetry.attachPersistence(`${profileCtx.home.replace(/[\\/]+$/u, '')}/xingyao-telemetry.json`)
+      ctx.effect(() => () => { void this.telemetry.flushPersistence() })
+    }
     ctx.effect(() => () => this.writes.tail)
     ctx.logger.exporter(this.logs)
     ctx.logger.info('Xingyao Core runtime diagnostics & log collector active.')
@@ -246,6 +268,25 @@ export default class XingyaoService extends Service {
    * so a specific rule can override only persona while inheriting channel-default model.
    */
   resolveSessionOverride(sessionId: SessionId): ResolvedSessionOverride {
+    const { personaId, provider, model, fallbackModels } = this.resolveSettingsRules(sessionId)
+    return Object.freeze({
+      ...(personaId === undefined ? {} : { personaId }),
+      ...(provider === undefined || model === undefined ? {} : { provider, model }),
+      ...(fallbackModels === undefined || fallbackModels.length === 0 ? {} : { fallbackModels }),
+    })
+  }
+
+  /**
+   * Explain how the saved settings resolve for an existing Session.
+   * @param sessionId - Session with settings to inspect.
+   * @returns Effective persona and any model override with the corresponding rule names.
+   */
+  inspectSessionSettings(sessionId: SessionId): SessionSettingsPreview {
+    const { personaId, ...selection } = this.resolveSettingsRules(sessionId)
+    return { ...selection, personaId: personaId ?? this.personas.global.get().activePresetId }
+  }
+
+  private resolveSettingsRules(sessionId: SessionId): Partial<SessionSettingsPreview> {
     const enabledRules = Array.from(this.sessionRoutes.table('rules').entries(), ([, rule]) => rule)
       .filter(rule => rule.enabled)
     if (enabledRules.length === 0) return Object.freeze({})
@@ -264,24 +305,32 @@ export default class XingyaoService extends Service {
       candidates.push({ scope: 'desktop_default', targetId: '*' })
     }
 
-    let personaId: string | undefined
-    let provider: string | undefined
-    let model: string | undefined
+    let persona: SessionOverrideRule | undefined
+    let modelRoute: SessionOverrideRule | undefined
+    let fallbackRoute: SessionOverrideRule | undefined
     for (const candidate of candidates) {
       const matched = enabledRules.find(rule =>
         rule.scope === candidate.scope
         && (candidate.scope.endsWith('_default') || rule.targetId === candidate.targetId))
       if (matched === undefined) continue
-      if (personaId === undefined && matched.personaId !== null) personaId = matched.personaId
-      if (provider === undefined && model === undefined && matched.provider !== null && matched.model !== null) {
-        provider = matched.provider
-        model = matched.model
+      if (persona === undefined && matched.personaId !== null) persona = matched
+      if (modelRoute === undefined && matched.provider !== null && matched.model !== null) {
+        modelRoute = matched
+        // If this more-specific rule explicitly sets a primary model, it also owns the fallback list
+        // (even when empty) so parent/default fallbacks never leak into an explicitly overridden route.
+        if (fallbackRoute === undefined) fallbackRoute = matched
+      } else if (fallbackRoute === undefined && matched.fallbackModels !== undefined && matched.fallbackModels.length > 0) {
+        fallbackRoute = matched
       }
-      if (personaId !== undefined && provider !== undefined && model !== undefined) break
+      if (persona !== undefined && modelRoute !== undefined && fallbackRoute !== undefined) break
     }
     return Object.freeze({
-      ...(personaId !== undefined ? { personaId } : {}),
-      ...(provider !== undefined && model !== undefined ? { provider, model } : {}),
+      ...(persona?.personaId ? { personaId: persona.personaId, personaRule: persona.label || persona.scope } : {}),
+      ...(modelRoute?.provider && modelRoute.model
+        ? { provider: modelRoute.provider, model: modelRoute.model, modelRule: modelRoute.label || modelRoute.scope } : {}),
+      ...(fallbackRoute?.fallbackModels && fallbackRoute.fallbackModels.length > 0
+        ? { fallbackModels: Object.freeze(fallbackRoute.fallbackModels.map(item => Object.freeze({ ...item }))) }
+        : {}),
     })
   }
 
@@ -343,6 +392,9 @@ export default class XingyaoService extends Service {
         personaId: action.rule.personaId,
         provider: action.rule.provider,
         model: action.rule.model,
+        ...(action.rule.fallbackModels.length > 0
+          ? { fallbackModels: action.rule.fallbackModels.map(item => ({ provider: item.provider, model: item.model })) }
+          : {}),
         updatedAt: Date.now(),
       })
       await table.put(id, record)
@@ -475,6 +527,26 @@ export default class XingyaoService extends Service {
   }
 
   /**
+   * Read the most recently committed module layout.
+   * @returns The active owner's saved module layout.
+   */
+  getModuleLayout(): ModuleLayout {
+    return this.moduleLayout.global.get()
+  }
+
+  /**
+   * Save a complete layout in durable write order.
+   * @param input - Validated order and fixed sizes.
+   * @returns The committed layout.
+   */
+  updateModuleLayout(input: ModuleLayout): Promise<ModuleLayout> {
+    return this.enqueueWrite(async () => {
+      await this.moduleLayout.global.set(input)
+      return this.getModuleLayout()
+    })
+  }
+
+  /**
    * Replace the editable identity fields in durable write order.
    * @param input - Complete editable identity fields.
    * @returns the committed profile with its new revision.
@@ -597,11 +669,19 @@ export default class XingyaoService extends Service {
     return this.telemetry.snapshot()
   }
 
-  /** Run live latency probes against up to 10 LLM provider/model targets concurrently. */
-  async pingApiTargets(targets: readonly ApiPingTarget[]): Promise<{ readonly results: readonly ApiPingResult[] }> {
+  /**
+   * Run live latency probes concurrently.
+   * @param targets - Up to ten provider/model pairs.
+   * @param options - Optional timeout and cancellation for the whole batch.
+   * @returns One result per probed target.
+   */
+  async pingApiTargets(
+    targets: readonly ApiPingTarget[],
+    options?: ApiPingOptions,
+  ): Promise<{ readonly results: readonly ApiPingResult[] }> {
     const capped = targets.slice(0, 10)
-    const results = await Promise.all(capped.map(target => pingLlmTarget(this.ctx, target)))
-    for (const r of results) {
+    const results = await Promise.all(capped.map(target => pingLlmTarget(this.ctx, target, options)))
+    for (const r of options?.signal?.aborted ? [] : results) {
       if (r.ok) {
         this.ctx.logger.info('API ping OK: %s/%s · TTFT %dms · total %dms', r.provider, r.model, r.ttftMs ?? r.latencyMs, r.latencyMs)
       } else {

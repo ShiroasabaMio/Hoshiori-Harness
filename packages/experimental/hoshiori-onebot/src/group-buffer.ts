@@ -6,7 +6,7 @@
  * busy QQ groups never bloat prompt tokens or leak across groups.
  */
 
-import type { OneBotImageSegment } from './protocol.ts'
+import type { OneBotImageSegment, OneBotVideoSegment } from './protocol.ts'
 
 /** One lightweight message stored in a group's sliding context window. */
 export interface GroupMessageEntry {
@@ -18,6 +18,7 @@ export interface GroupMessageEntry {
   readonly mentionsSelf?: boolean
   readonly imageCount?: number
   readonly images?: readonly OneBotImageSegment[]
+  readonly videos?: readonly OneBotVideoSegment[]
 }
 
 /** Options controlling the bounded per-group sliding window. */
@@ -130,7 +131,11 @@ export class GroupContextBuffer {
       const name = entry.senderName.trim() || entry.userId
       const text = entry.text.trim().replace(/\s+/gu, ' ').slice(0, 240)
       if (text === '') continue
-      const line = `- ${name}(${entry.userId}): ${text}`
+      const d = new Date(entry.timestamp)
+      const clock = Number.isNaN(d.getTime())
+        ? ''
+        : `[${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}] `
+      const line = `- ${clock}${name}(QQ:${entry.userId}): ${text}`
       if (used + line.length + 1 > budget) break
       lines.unshift(line)
       used += line.length + 1

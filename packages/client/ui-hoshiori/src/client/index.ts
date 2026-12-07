@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings-models/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import {
@@ -21,13 +22,20 @@ import {
   XingyaoSpacePage,
   type XingyaoSpacePageProps,
 } from './xingyao/XingyaoSpacePage.tsx'
-import { registerHoshioriWorkspace } from './xingyao/register-hoshiori-workspace.ts'
+import {
+  HoshioriControlCenterPage,
+  type HoshioriControlCenterPageProps,
+} from './settings/HoshioriControlCenterPage.tsx'
+import { HoshioriBrandMark, HoshioriBrandName, ModelProbeSettings, VideoSettings, WebSearchSettings } from './SettingsSlots.tsx'
+import { HOSHIORI_SETTINGS_PANEL_ID, registerHoshioriWorkspace } from './xingyao/register-hoshiori-workspace.ts'
 import { de, en, es, fr, ja, pt, ru, zh, type HoshioriKey } from './locales.ts'
 
 export type { CommunicationChannelsSectionProps }
 export { CommunicationChannelsSection }
 export type { XingyaoSpacePageProps }
 export { XingyaoSpacePage }
+export type { HoshioriControlCenterPageProps }
+export { HoshioriControlCenterPage, HOSHIORI_SETTINGS_PANEL_ID }
 export type { HoshioriKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -80,6 +88,33 @@ export function apply(ctx: ClientContext): void {
     id: 'communication-channels',
     locale: NS,
   }, CommunicationChannelsIcon))
+
+  ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({
+    name: 'sidebar.brand.mark',
+  }, HoshioriBrandMark))
+  ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({
+    name: 'sidebar.brand.name',
+    locale: NS,
+  }, HoshioriBrandName))
+  ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
+    name: 'settings.models.footer',
+    id: 'hoshiori-api-probe',
+    locale: NS,
+  }, ModelProbeSettings))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'hoshiori-web-search',
+    order: 36,
+    label: () => t('space.webSearchSettings'),
+    locale: NS,
+  }, WebSearchSettings))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'hoshiori-video',
+    order: 37,
+    label: () => t('space.videoSettings'),
+    locale: NS,
+  }, VideoSettings))
 
   registerHoshioriWorkspace(ctx, t, NS)
 }

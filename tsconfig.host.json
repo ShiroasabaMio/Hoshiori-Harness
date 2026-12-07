@@ -340,6 +340,7 @@
   "references": [
     { "path": "./packages/experimental/hoshiori-memes" },
     { "path": "./packages/experimental/hoshiori-onebot-bridge" },
+    { "path": "./packages/experimental/hoshiori-video" },
     { "path": "./packages/experimental/hoshiori-web-search" },
     { "path": "./packages/experimental/hoshiori-onebot" },
     { "path": "./packages/experimental/xingyao-core" },

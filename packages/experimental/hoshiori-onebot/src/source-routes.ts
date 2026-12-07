@@ -64,6 +64,7 @@ export const sourceRoutes: Readonly<Partial<Record<SourceKind, SourceRoute>>> = 
 
 export function imSources(config: OneBotConfig, bot: string): ImSourceConfig[] {
   const rules: ImSourceConfig[] = []
+  if (config.enabled === false) return rules
   for (const kind of Object.keys(config.sources) as SourceKind[]) {
     const rule = sourceRoutes[kind]?.admission(bot, config.sources[kind])
     if (rule !== undefined) rules.push(rule)
@@ -73,6 +74,7 @@ export function imSources(config: OneBotConfig, bot: string): ImSourceConfig[] {
 
 /** Resolve source permissions for a stored chat. When given a sender, enforce peer identity and inbound ACL. */
 export function routeFor(config: OneBotConfig, chat: ChatRef, sender?: string) {
+  if (config.enabled === false) return
   for (const kind of Object.keys(sourceRoutes) as SourceKind[]) {
     const route = sourceRoutes[kind]
     const identity = route?.identity(chat)

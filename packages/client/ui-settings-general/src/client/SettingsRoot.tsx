@@ -123,7 +123,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
   const {
     wide, reconnect, useConnectionState, useSections, useOnboardingSteps, useSessions, renderSlot, renderFactorySlot, t,
     useDesktopUpdate, openDesktopUpdate, useStore, actions, useShortcuts, useDocumentPortal,
-    hoshioriDesktop = false,
+    hoshioriDesktop = false, openUnifiedSettings,
   } = props
   const Portal = useDocumentPortal()
   const { open, activeId } = useStore(state => state)
@@ -224,6 +224,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
   }
 
   const openSettings = (sectionId?: string): void => {
+    if (openUnifiedSettings?.(sectionId) === true) return
     if (sectionId === undefined) actions.open()
     else actions.openSection(sectionId)
   }
@@ -244,7 +245,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
             aria-keyshortcuts={shortcut?.aria}
             aria-haspopup="dialog"
             aria-expanded={open}
-            onClick={() => { actions.open() }}
+            onClick={() => { openSettings() }}
           >
             {renderSlot('settings.trigger', { wide })}
           </button>

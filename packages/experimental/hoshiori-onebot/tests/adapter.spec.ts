@@ -14,6 +14,15 @@ import * as plugin from '../src/index.ts'
 import { allowed, classify, decode } from '../src/protocol.ts'
 import { ReverseWebSocket } from '../src/transport.ts'
 
+it('retains TXT references and does not accept another extension as a text attachment', () => {
+  const decoded = decode({ ...event(5), message: [
+    { type: 'file', data: { name: 'draft.TXT', file_id: 'qq-file' } },
+    { type: 'file', data: { name: 'app.exe', file_id: 'other-file' } },
+  ] }, SELF)
+  expect(decoded?.files).toEqual([{ name: 'draft.TXT', id: 'qq-file' }])
+  expect(decoded?.text).toBe('[TXT: draft.TXT][文件]')
+})
+
 const TOKEN = 'offline-test-token-000000'
 const SELF = '9999'
 const path = '/offline/onebot'

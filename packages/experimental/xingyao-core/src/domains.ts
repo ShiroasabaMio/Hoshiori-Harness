@@ -9,6 +9,26 @@ const label = z.string().trim().min(1).max(128)
 const instruction = z.string().trim().min(1).max(4096)
 const timestamp = z.number().int().nonnegative()
 
+const moduleId = z.enum(['memory', 'rag', 'qq', 'bridge', 'memes', 'search'])
+const tileSize = z.enum(['small', 'wide', 'large'])
+
+/** Owner's magnetic board preferences shared across desktop Core boots. */
+export const moduleLayoutInput = z.strictObject({
+  order: z.array(moduleId).max(6).refine(order => new Set(order).size === order.length),
+  sizes: z.partialRecord(moduleId, tileSize),
+})
+
+/** Owner's saved module order and fixed tile sizes. */
+export type ModuleLayout = z.infer<typeof moduleLayoutInput>
+
+/** Independent preferences stored outside Session state. */
+export const moduleLayoutDomain = defineDomain({
+  name: 'xingyao_module_layout',
+  version: 1,
+  global: { schema: moduleLayoutInput, initial: { order: [], sizes: {} } },
+  tables: {},
+})
+
 /** Writable identity instructions. */
 export const identityInput = z.strictObject({
   name: label,
@@ -166,6 +186,14 @@ export const sessionRouteScopeSchema = z.enum([
 
 export type SessionRouteScope = z.infer<typeof sessionRouteScopeSchema>
 
+/** One ordered backup model entry attached to a per-session routing rule. */
+export const sessionRouteFallbackModelSchema = z.strictObject({
+  provider: z.string().trim().min(1).max(128),
+  model: z.string().trim().min(1).max(128),
+})
+
+export type SessionRouteFallbackModel = z.infer<typeof sessionRouteFallbackModelSchema>
+
 /** One per-session or per-channel persona/model override rule. */
 export const sessionOverrideRuleSchema = z.strictObject({
   id: presetIdSchema,
@@ -176,6 +204,7 @@ export const sessionOverrideRuleSchema = z.strictObject({
   personaId: z.string().trim().min(1).max(64).nullable(),
   provider: z.string().trim().min(1).max(128).nullable(),
   model: z.string().trim().min(1).max(128).nullable(),
+  fallbackModels: z.array(sessionRouteFallbackModelSchema).max(8).optional(),
   updatedAt: timestamp,
 })
 
@@ -194,6 +223,7 @@ export const sessionRouteActionInput = z.discriminatedUnion('action', [
       personaId: z.string().trim().min(1).max(64).nullable().default(null),
       provider: z.string().trim().min(1).max(128).nullable().default(null),
       model: z.string().trim().min(1).max(128).nullable().default(null),
+      fallbackModels: z.array(sessionRouteFallbackModelSchema).max(8).default([]),
     }).refine(
       value => (value.provider === null && value.model === null) || (value.provider !== null && value.model !== null),
       { message: 'Provider and model must either both be specified or both be cleared.', path: ['model'] },
@@ -205,7 +235,7 @@ export const sessionRouteActionInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('delete'), id: presetIdSchema }),
 ])
 
-export type SessionRouteAction = z.infer<typeof sessionRouteActionInput>
+export type SessionRouteAction = z.input<typeof sessionRouteActionInput>
 
 /** Durable per-session persona & model override rules. */
 export const sessionRoutesDomain = defineDomain({

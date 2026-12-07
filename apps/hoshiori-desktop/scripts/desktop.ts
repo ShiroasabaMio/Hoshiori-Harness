@@ -138,6 +138,7 @@ async function prunePayload(payload: string): Promise<void> {
 const PKG_ASSET_GLOBS = [
   'package.json',
   '*.mjs',
+  'scripts/profile-backup.mjs',
   '*.yml',
   'node_modules/**/*.js',
   'node_modules/**/*.cjs',

@@ -4,6 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ConnectionFetchMethod, HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import { ChannelSettings, SettingsError, checkWorkingDirectory, fields, parseConfig, parseRevision, parseUserId, type ChannelConfig } from './settings.ts'
 import { sourceRoutes } from './source-routes.ts'
+import type { OneBotReminders } from './reminders.ts'
 
 type Snapshot = Awaited<ReturnType<ChannelSettings['read']>>
 const BASE = '/api/hoshiori/onebot'
@@ -106,10 +107,29 @@ async function validateConfig(ctx: Context, settings: ChannelSettings, snapshot:
   if (providerId === null || !(await models(ctx, providerId)).some(row => row.acceptsText && row.id === agentBinding.model)) {
     throw new SettingsError('UNKNOWN_MODEL', 'Select an advertised text model for this provider.', 'agentBinding.model', 422)
   }
+  if (snapshot.config.hedging?.enabled === true) {
+    const choices = new Map<string, Awaited<ReturnType<typeof models>>>()
+    for (const { provider, model } of snapshot.config.hedging.backups) {
+      if (provider === providerId && model === agentBinding.model) {
+        throw new SettingsError('INVALID_INPUT', 'The primary model is already used when no backup is configured.', 'hedging.backups', 422)
+      }
+      const available = choices.get(provider) ?? await models(ctx, provider)
+      choices.set(provider, available)
+      if (!available.some(item => item.acceptsText && item.id === model)) {
+        throw new SettingsError('UNKNOWN_MODEL', 'Select an advertised text model for each backup route.', 'hedging.backups', 422)
+      }
+    }
+  }
 }
 
 export function registerSettingsApi(ctx: Context, connection: HostConnectionHandle, settings: ChannelSettings,
-  status: (snapshot: Snapshot | undefined) => unknown): void {
+  status: (snapshot: Snapshot | undefined) => unknown,
+  applySaved: (snapshot: Snapshot) => Promise<void>,
+  features: {
+    activity: () => unknown
+    reminders: OneBotReminders
+    createReminder: (input: unknown) => Promise<unknown>
+  }): void {
   const route = (suffix: string, methods: ConnectionFetchMethod[], handle: (request: Request) => Promise<unknown>) => {
     connection.fetch.register({ path: `${BASE}/${suffix}`, methods, requestBody: 'buffered', async fetch(request) {
       try { return ok(await handle(request)) } catch (error) {
@@ -121,6 +141,10 @@ export function registerSettingsApi(ctx: Context, connection: HostConnectionHand
     } })
   }
   const readView = (snapshot: Snapshot) => ({ ...settings.publicView(snapshot), runtime: status(snapshot) })
+  const apply = async (snapshot: Snapshot) => {
+    await applySaved(snapshot)
+    return readView(snapshot)
+  }
   route('config', ['GET', 'POST'], async (request) => {
     if (request.method === 'GET') return readView(await settings.read())
     const input = await body(request, ['expectedRevision', 'config', 'token'])
@@ -130,9 +154,36 @@ export function registerSettingsApi(ctx: Context, connection: HostConnectionHand
     if (current.revision !== expected) throw new SettingsError('REVISION_CONFLICT', 'Reload the current configuration before retrying.', 'expectedRevision', 409)
     const proposed = settings.proposed(current, config, input.token)
     await validateConfig(ctx, settings, proposed)
-    return readView(await settings.update(expected, () => Promise.resolve(proposed)))
+    return apply(await settings.update(expected, () => Promise.resolve(proposed)))
   })
   route('status', ['GET'], async () => status(await settings.read().catch(() => undefined)))
+  route('activity', ['GET'], async () => features.activity())
+  route('chat-pause', ['GET', 'POST'], async (request) => {
+    if (request.method === 'GET') {
+      const saved = await settings.read()
+      return { revision: saved.revision, pausedChats: settings.runtimeConfig(saved).pausedChats }
+    }
+    const input = await body(request, ['chat', 'paused', 'expectedRevision'])
+    if (typeof input.chat !== 'string' || !/^(?:friend|group):[1-9][0-9]{0,19}$/u.test(input.chat)
+      || typeof input.paused !== 'boolean') throw new SettingsError('INVALID_INPUT', 'Expected a QQ chat and a pause state.')
+    const { chat, paused } = input
+    const saved = await settings.update(parseRevision(input.expectedRevision), async (current) => {
+      const previous = settings.runtimeConfig(current).pausedChats
+      const pausedChats = paused ? [...new Set([...previous, chat])] : previous.filter(item => item !== chat)
+      return settings.proposed(current, parseConfig({ ...current.config, pausedChats }), undefined)
+    })
+    await applySaved(saved)
+    return { revision: saved.revision, pausedChats: settings.runtimeConfig(saved).pausedChats }
+  })
+  route('reminders', ['GET', 'POST'], async (request) => {
+    if (request.method === 'GET') return features.reminders.list()
+    const input = await body(request, ['action', 'chat', 'text', 'due', 'id'])
+    if (input.action === 'cancel') return features.reminders.cancel(input.id)
+    if (input.action === 'create') {
+      return features.createReminder({ chat: input.chat, text: input.text, due: input.due })
+    }
+    throw new SettingsError('INVALID_INPUT', 'Expected a reminder action.')
+  })
   route('toggle', ['POST'], async (request) => {
     const input = await body(request, ['enabled'])
     if (typeof input.enabled !== 'boolean') {
@@ -145,7 +196,7 @@ export function registerSettingsApi(ctx: Context, connection: HostConnectionHand
     })
     const proposed = settings.proposed(current, config, undefined)
     await validateConfig(ctx, settings, proposed)
-    return readView(await settings.update(current.revision, () => Promise.resolve(proposed)))
+    return apply(await settings.update(current.revision, () => Promise.resolve(proposed)))
   })
   route('friends', ['GET', 'POST'], async (request) => {
     const list = (snapshot: Snapshot) => ({ revision: snapshot.revision, allowUserIds: snapshot.config.accessControl.allowUserIds,
@@ -155,14 +206,16 @@ export function registerSettingsApi(ctx: Context, connection: HostConnectionHand
     const id = parseUserId(input.userId)
     const { operation } = input
     if (operation !== 'add' && operation !== 'remove') throw new SettingsError('INVALID_INPUT', 'Use add or remove.', 'operation')
-    return list(await settings.update(parseRevision(input.expectedRevision), async (current) => {
+    const saved = await settings.update(parseRevision(input.expectedRevision), async (current) => {
       const next = new Set(current.config.accessControl.allowUserIds)
       if (operation === 'add') next.add(id)
       else next.delete(id)
       const config = parseConfig({ ...current.config, accessControl: { ...current.config.accessControl, allowUserIds: [...next] } })
       validateSourcePolicy(config)
       return settings.proposed(current, config, undefined)
-    }))
+    })
+    await applySaved(saved)
+    return list(saved)
   })
   route('profiles', ['GET'], async () => ({ profiles: await profiles(ctx, settings.profile) }))
   route('presets', ['GET'], async () => ({ profile: settings.profile, presets: await presets(ctx) }))

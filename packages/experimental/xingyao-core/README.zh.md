@@ -23,8 +23,14 @@ kind: "package-reference"
 
 在具备 Agent、会话、系统提示词和存储域服务的组合中挂载此服务。挂载 Host Connection 后，所有者可在 `/api/hoshiori/xingyao/` 下读取 `status`，以及读写 `identity` 和 `relations`。写入时使用 JSON，传入可编辑的身份字段或单条关系绑定。
 
+所有者接口 `POST /api/hoshiori/xingyao/api-ping` 测量最多十组提供商与模型的首字和总耗时。省略 `timeoutMs` 时默认 60 秒，可传入 1000 至 600000 的整数设置单个目标的超时，传入 0 则关闭探测计时器。关闭或取消请求会中断进行中的模型流。
+
 <a id="understand-the-implementation"></a>
 ## 了解实现
+
+`GET /api/hoshiori/xingyao/module-usage` 返回当前配置中各 Hoshiori 模块的插件构建产物与数据文件字节数。只读结果缓存 30 秒。测量不完整时，返回已计入的字节数和 `complete: false`。
+
+`GET` 和 `POST /api/hoshiori/xingyao/module-layout` 读取和替换所有者的磁贴顺序与手动尺寸。桌面 Core 重启并绑定新地址后仍可恢复布局。
 
 <details>
 <summary>实现</summary>

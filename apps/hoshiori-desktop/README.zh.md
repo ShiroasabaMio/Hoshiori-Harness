@@ -6,6 +6,25 @@ Windows 窗口从全宽的星瑶大厅启动。大厅和工作台提供会话与
 
 Tauri 2 管理 WebView2 窗口、单实例、托盘、桌面通知和 Core 生命周期。Core 在独立 Node 进程中启动现有 DSH/Cordis profile，桌面窗口沿用现有 Hoshiori 界面。内部 profile 仍名为 `web`，客户端沿用 `DSH_HOME`（默认为 `~/.hoshiori`）和现有 profile、会话及 OneBot 绑定。关闭主窗口后 Core 继续运行。从托盘选择 **退出 Hoshiori** 停止 Core。
 
+[项目地图](PRODUCT-MAP.md)列出常用入口、数据归属和验收范围。
+
+<a id="profile-backup"></a>
+
+## 备份和恢复
+
+先从托盘退出 Hoshiori，等待 Core 停止。备份包含人格、关系、长期记忆、会话覆盖、磁贴、当前 profile 和 QQ 提醒。带 `--with-credentials` 时也纳入模型凭据和保存在凭据文件中的 QQ 设置。备份文件经口令加密，恢复目标须为新目录。验证恢复结果后可用 `DSH_HOME` 指向新目录启动程序。
+
+```powershell
+$env:HOSHIORI_BACKUP_PASSPHRASE = Read-Host 'Backup passphrase' -MaskInput
+try {
+  & $coreExe --profile-backup backup "$env:USERPROFILE\.hoshiori" "$env:USERPROFILE\hoshiori.backup" --with-credentials
+} finally {
+  Remove-Item Env:HOSHIORI_BACKUP_PASSPHRASE
+}
+```
+
+`$coreExe` 指向安装目录的 `runtime\hoshiori-core.exe`。恢复时以 `restore` 替换 `backup`，把第一个路径改为尚不存在的目标目录，去掉 `--with-credentials` 并输入同一口令。源码环境可用 `node apps/hoshiori-desktop/scripts/profile-backup.mjs` 代替上述程序与 `--profile-backup`。
+
 <a id="build-and-debug"></a>
 
 ## 构建与调试

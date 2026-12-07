@@ -43,7 +43,7 @@ async function environment(previous?: SessionsHarness, bootstrap = plugin.Config
   await ctx.plugin((owner) => { new ConnectionAuthentication(owner); new HostConnectionService(owner, []) })
   ctx.provide('agentPresets', { list: async () => [{ id: 'test-qq' }, { id: 'broken', broken: 'do not expose detail' }],
     mount: () => Promise.resolve() } as never)
-  vi.spyOn(ctx.llm, 'listModels').mockResolvedValue([{ id: 'mock', name: 'Mock', provider: 'mock' }])
+  vi.spyOn(ctx.llm, 'listModels').mockResolvedValue([{ id: 'mock', name: 'Mock', provider: 'mock' }, { id: 'mock-2', name: 'Mock 2', provider: 'mock' }])
   await ctx.plugin(Satori)
   ctx.provide('attachments', { saveImages: async () => [] } as never)
   await ctx.plugin(ImService, ImConfig({ sources: [{ id: 'legacy-wide-open', bot: '*', writable: true }] }))
@@ -99,7 +99,10 @@ describe('OneBot settings over the DSH owner API', () => {
     expect(await app.call('presets')).toMatchObject({ value: { data: { presets: [
       { id: 'test-qq', available: true }, { id: 'broken', available: false },
     ] } } })
-    expect((await app.call('models?provider=mock')).value.data.models).toEqual([{ id: 'mock', name: 'Mock', provider: 'mock', acceptsText: true }])
+    expect((await app.call('models?provider=mock')).value.data.models).toEqual([
+      { id: 'mock', name: 'Mock', provider: 'mock', acceptsText: true },
+      { id: 'mock-2', name: 'Mock 2', provider: 'mock', acceptsText: true },
+    ])
     expect(await app.call('working-directory', { workingDirectory: app.base.root })).toMatchObject({ status: 200, value: { data: { valid: true } } })
     expect(await app.call('working-directory', { workingDirectory: join(app.base.root, 'absent') })).toMatchObject({ status: 400,
       value: { error: { code: 'INVALID_WORKING_DIRECTORY' } } })
@@ -122,7 +125,7 @@ describe('OneBot settings over the DSH owner API', () => {
     const save = await app.call('config', { expectedRevision: 0, config: { ...config, connection: { ...config.connection,
       host: '::1', port: 6212, websocketPath: '/another/path' } }, token: SECRET })
     expect(save).toMatchObject({ status: 200, value: { data: { revision: 1, authentication: { token: { configured: true, source: 'managed' } },
-      runtime: { appliedRevision: 0, restartRequired: true } } } })
+      runtime: { appliedRevision: 1, restartRequired: false } } } })
     const fragment = await app.call('snowluma')
     expect(fragment.value.data).toEqual({ revision: 1, tokenPlaceholder: 'REPLACE_WITH_YOUR_HOSHIORI_ONEBOT_TOKEN', networks: { wsClients: [{
       name: 'hoshiori-onebot', enabled: false, url: 'ws://[::1]:6212/another/path', role: 'Universal',
@@ -162,51 +165,160 @@ describe('OneBot settings over the DSH owner API', () => {
     }
   })
 
-  it('consumes the saved ACL and verifier together on restart and still replies over OneBot', async () => {
-    const initial = await environment()
-    const { config } = (await initial.call('config')).value.data
+  it('applies model and ACL changes to an existing socket, then reloads the listener for port and token changes', async () => {
+    const app = await environment()
+    const { config } = (await app.call('config')).value.data
     const port = await reservePort()
     config.connection = { ...config.connection, enabled: true, port, selfId: SELF }
-    config.agentBinding = { profile: PROFILE, provider: 'mock', model: 'mock', preset: 'test-qq', workingDirectory: initial.base.root }
-    expect(await initial.call('config', { expectedRevision: 0, config, token: SECRET })).toMatchObject({ status: 200,
-      value: { data: { runtime: { state: 'disabled', restartRequired: true } } } })
-    await initial.base.close()
-    const active = await environment(initial.base)
+    config.agentBinding = { profile: PROFILE, provider: 'mock', model: 'mock', preset: 'test-qq', workingDirectory: app.base.root }
+    expect(await app.call('config', { expectedRevision: 0, config, token: SECRET })).toMatchObject({ status: 200,
+      value: { data: { runtime: { state: 'listening', appliedRevision: 1, restartRequired: false } } } })
     const socket = connect(port, SECRET)
     await once(socket, 'open')
-    expect((await active.call('status')).value.data).toMatchObject({ state: 'connected', selfId: SELF, lastMessageAt: null, restartRequired: false })
-    // The managed bot must not fall through to the permissive static wildcard.
-    const chat = { id: `friend:${FRIEND}`, type: 'direct' } as const
-    expect(active.ctx.im.source('legacy-wide-open', `onebot11:${SELF}`)).toBeUndefined()
+    expect((await app.call('status')).value.data).toMatchObject({ state: 'connected', selfId: SELF, lastMessageAt: null })
+    expect(app.ctx.im.source('legacy-wide-open', `onebot11:${SELF}`)).toBeUndefined()
+
     incoming(socket, FRIEND, 1)
-    await vi.waitFor(async () => expect((await active.call('status')).value.data.lastMessageAt).not.toBeNull())
-    expect(active.ctx.im.sessions.list()).toEqual([])
-    config.accessControl.allowUserIds = [FRIEND]
-    expect(await active.call('config', { expectedRevision: 1, config, token: ROTATED })).toMatchObject({ status: 200,
-      value: { data: { runtime: { state: 'connected', restartRequired: true, appliedRevision: 1 } } } })
-    const closed = once(socket, 'close')
-    await active.base.close()
-    await closed
-    const restored = await environment(active.base)
-    expect(await restored.call('status')).toMatchObject({ value: { data: { state: 'listening', selfId: null, appliedRevision: 2, restartRequired: false } } })
-    await expect(once(connect(port, SECRET), 'open')).rejects.toThrow('Unexpected server response: 401')
-    const current = connect(port, ROTATED)
-    await once(current, 'open')
-    const imSource = restored.ctx.im.source('hoshiori-onebot-friends', `onebot11:${SELF}`)
-    expect(imSource).toMatchObject({ users: [FRIEND], chats: [chat.id] })
-    restored.base.model.reply = 'offline reply'
-    const reply = once(current, 'message')
-    incoming(current, FRIEND, 2)
+    await vi.waitFor(async () => expect((await app.call('status')).value.data.lastMessageAt).not.toBeNull())
+    expect(app.ctx.im.sessions.list()).toEqual([])
+
+    const updated = {
+      ...config,
+      agentBinding: { ...config.agentBinding, model: 'mock-2' },
+      accessControl: { ...config.accessControl, allowUserIds: [FRIEND] },
+    }
+    expect(await app.call('config', { expectedRevision: 1, config: updated })).toMatchObject({ status: 200,
+      value: { data: { runtime: { state: 'connected', appliedRevision: 2, restartRequired: false } } } })
+    expect(socket.readyState).toBe(WebSocket.OPEN)
+    expect(app.ctx.im.source('hoshiori-onebot-friends', `onebot11:${SELF}`))
+      .toMatchObject({ users: [FRIEND], chats: [`friend:${FRIEND}`] })
+
+    app.base.model.reply = 'offline reply'
+    const reply = once(socket, 'message')
+    incoming(socket, FRIEND, 2)
     const [data] = await reply
     const action = JSON.parse(data.toString())
     expect(action).toMatchObject({ action: 'send_private_msg', params: { user_id: Number(FRIEND), message: [{ type: 'text', data: { text: 'offline reply' } }] } })
-    current.send(JSON.stringify({ echo: action.echo, status: 'ok', retcode: 0, data: { message_id: 123 } }))
-    await vi.waitFor(() => expect(restored.ctx.im.sessions.list()).toHaveLength(1))
-    const disconnected = once(current, 'close')
-    current.close()
-    await disconnected
-    await vi.waitFor(async () => expect((await restored.call('status')).value.data).toMatchObject({ state: 'listening', connected: false, selfId: null }))
+    socket.send(JSON.stringify({ echo: action.echo, status: 'ok', retcode: 0, data: { message_id: 123 } }))
+    expect(app.ctx.im.sessions.list()).toMatchObject([{ composition: { provider: 'mock', model: 'mock-2' } }])
+
+    expect(await app.call('friends', { expectedRevision: 2, operation: 'remove', userId: FRIEND })).toMatchObject({
+      status: 200, value: { data: { revision: 3, allowUserIds: [], runtime: { state: 'connected', appliedRevision: 3, restartRequired: false } } },
+    })
+    expect(socket.readyState).toBe(WebSocket.OPEN)
+    expect(app.ctx.im.source('hoshiori-onebot-friends', `onebot11:${SELF}`)).toBeUndefined()
+
+    const nextPort = await reservePort()
+    const closed = once(socket, 'close')
+    const next = (await app.call('config')).value.data.config
+    expect(await app.call('config', {
+      expectedRevision: 3, config: { ...next, connection: { ...next.connection, port: nextPort } }, token: ROTATED,
+    })).toMatchObject({ status: 200, value: { data: { runtime: { state: 'listening', appliedRevision: 4, restartRequired: false } } } })
+    await closed
+    await expect(once(connect(nextPort, SECRET), 'open')).rejects.toThrow('Unexpected server response: 401')
+    const current = connect(nextPort, ROTATED)
+    await once(current, 'open')
+
+    const stopped = once(current, 'close')
+    expect(await app.call('toggle', { enabled: false })).toMatchObject({
+      status: 200, value: { data: { runtime: { state: 'disabled', appliedRevision: 5, restartRequired: false } } },
+    })
+    await stopped
   })
+
+  it('hot-applies hedging and sends one QQ reply when the backup wins', async () => {
+    const app = await environment()
+    const { config } = (await app.call('config')).value.data
+    const port = await reservePort()
+    config.connection = { ...config.connection, enabled: true, port, selfId: SELF }
+    config.agentBinding = { profile: PROFILE, provider: 'mock', model: 'mock', preset: 'test-qq', workingDirectory: app.base.root }
+    config.accessControl = { ...config.accessControl, allowUserIds: [FRIEND] }
+    expect((await app.call('config', { expectedRevision: 0, config, token: SECRET })).status).toBe(200)
+    const socket = connect(port, SECRET)
+    await once(socket, 'open')
+    const hedging = { enabled: true, waitSeconds: 5, backups: [{ provider: 'mock', model: 'mock-2' }] }
+    expect(await app.call('config', { expectedRevision: 1, config: { ...config, hedging } })).toMatchObject({
+      status: 200, value: { data: { config: { hedging }, runtime: { state: 'connected', restartRequired: false } } },
+    })
+    expect(socket.readyState).toBe(WebSocket.OPEN)
+    const original = app.base.model.stream.bind(app.base.model)
+    const attempts: string[] = []
+    const cancelled = Promise.withResolvers<undefined>()
+    const spy = vi.spyOn(app.base.model, 'stream').mockImplementation(async function* (options) {
+      attempts.push(options.model)
+      if (options.model === 'mock') {
+        const signal = options.signal
+        if (signal === undefined) throw new Error('Missing primary signal')
+        if (!signal.aborted) await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }))
+        cancelled.resolve(undefined)
+        return
+      }
+      yield* original(options)
+    })
+    try {
+      app.base.model.reply = 'backup reply'
+      const sends: unknown[] = []
+      socket.on('message', (data) => {
+        const action = JSON.parse(data.toString())
+        if (action.action !== 'send_private_msg') return
+        sends.push(action.params.message)
+        socket.send(JSON.stringify({ echo: action.echo, status: 'ok', retcode: 0, data: { message_id: 124 } }))
+      })
+      incoming(socket, FRIEND, 3)
+      await Promise.all([cancelled.promise, vi.waitFor(() => expect(sends).toHaveLength(1), { timeout: 10_000 })])
+      expect(attempts).toEqual(['mock', 'mock-2'])
+      expect(sends).toEqual([[{ type: 'text', data: { text: 'backup reply' } }]])
+      await vi.waitFor(async () => {
+        const received = await app.call('activity')
+        expect(received.value.data).toEqual([expect.objectContaining({
+          chat: `friend:${FRIEND}`, route: 'mock/mock-2', state: 'confirmed',
+        })])
+      })
+      expect(await app.call('chat-pause', { chat: `friend:${FRIEND}`, paused: true, expectedRevision: 2 }))
+        .toMatchObject({ status: 200, value: { data: { pausedChats: [`friend:${FRIEND}`] } } })
+      incoming(socket, FRIEND, 4)
+      await vi.waitFor(async () => expect((await app.call('activity')).value.data[0]).toMatchObject({
+        state: 'ignored', reason: 'chat-paused',
+      }))
+      expect(attempts).toHaveLength(2)
+      expect(sends).toHaveLength(1)
+    } finally {
+      spy.mockRestore()
+    }
+  }, 15_000)
+
+  it('sends a saved reminder to the bound owner and refuses another recipient', async () => {
+    const app = await environment()
+    app.ctx.provide('xingyao', {
+      resolveRelation: ({ externalUserId }: { externalUserId: string }) =>
+        externalUserId === FRIEND ? { role: 'owner' } : undefined,
+    } as never)
+    const { config } = (await app.call('config')).value.data
+    const port = await reservePort()
+    config.connection = { ...config.connection, enabled: true, port, selfId: SELF }
+    config.agentBinding = { profile: PROFILE, provider: 'mock', model: 'mock', preset: 'test-qq', workingDirectory: app.base.root }
+    config.accessControl = { ...config.accessControl, allowUserIds: [FRIEND, '1002'] }
+    expect((await app.call('config', { expectedRevision: 0, config, token: SECRET })).status).toBe(200)
+    const socket = connect(port, SECRET)
+    await once(socket, 'open')
+    const sent: unknown[] = []
+    socket.on('message', (data) => {
+      const action = JSON.parse(data.toString())
+      sent.push(action.params.message)
+      socket.send(JSON.stringify({ echo: action.echo, status: 'ok', retcode: 0, data: { message_id: sent.length + 200 } }))
+    })
+    incoming(socket, FRIEND, 89)
+    await vi.waitFor(() => expect(sent).toHaveLength(1), { timeout: 4000 })
+    const schedule = { action: 'create', due: Date.now() + 500, text: '休息一下' }
+    expect((await app.call('reminders', { ...schedule, chat: 'friend:1002' })).status).toBe(403)
+    expect(await app.call('reminders', { ...schedule, chat: `friend:${FRIEND}` }))
+      .toMatchObject({ status: 200, value: { data: { state: 'pending' } } })
+    await vi.waitFor(async () => expect((await app.call('reminders')).value.data).toMatchObject([
+      { state: 'confirmed', chat: `friend:${FRIEND}` },
+    ]), { timeout: 5000 })
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toEqual([{ type: 'text', data: { text: '休息一下' } }])
+  }, 12_000)
 
   it('uses the shared owner authorization and removes its routes when the plugin unloads', async () => {
     const app = await environment()

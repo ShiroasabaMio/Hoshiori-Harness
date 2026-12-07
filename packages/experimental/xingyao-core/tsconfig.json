@@ -12,6 +12,7 @@
     { "path": "../../../vendor/schemastery" },
     { "path": "../../util/brand" },
     { "path": "../../core/agent" },
+    { "path": "../../boot/app-boot" },
     { "path": "../../core/session" },
     { "path": "../../core/system-prompt" },
     { "path": "../../storage/storage-domain" },

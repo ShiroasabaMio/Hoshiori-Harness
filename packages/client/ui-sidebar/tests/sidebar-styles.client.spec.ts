@@ -198,10 +198,12 @@ describe('SidebarRoot.module.css', () => {
     expect(declarations('.collapsed :where(:scope, *) .newSession')?.get('width')).toBe('36px')
   })
 
-  it('keeps full-size brand artwork with a compact mark-to-name gap', () => {
+  it('lets the identity and name grow around multi-line branding', () => {
     expect(declarations('.brandIdentity')?.get('gap')).toBe('8px')
-    expect(declarations('.brandIdentity')?.get('height')).toBe('28px')
-    expect(declarations('.brandName')?.get('height')).toBe('24px')
+    expect(declarations('.brandIdentity')?.get('min-height')).toBe('28px')
+    expect(declarations('.brandIdentity')?.has('height')).toBe(false)
+    expect(declarations('.brandName')?.get('min-height')).toBe('24px')
+    expect(declarations('.brandName')?.has('height')).toBe(false)
     expect(declarations('.brandName')?.get('line-height')).toBe('24px')
     expect(declarations('.brandName')?.get('font-size')).toBe('18px')
     expect(declarations('.fallbackBrandName')?.get('font-size')).toBe('17px')

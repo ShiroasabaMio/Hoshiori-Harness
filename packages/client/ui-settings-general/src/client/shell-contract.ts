@@ -41,6 +41,8 @@ export interface SettingsOnboardingStep {
 export type SettingsRootInjected = {
   /** Open onboarding only when requested from the Hoshiori desktop. */
   hoshioriDesktop?: boolean
+  /** Optional full-page settings center handoff; returns true when handled. */
+  openUnifiedSettings?: (sectionId?: string) => boolean
   /** Request the current shell-owned update action. */
   openDesktopUpdate: () => void
   /** Request a fresh logical generation and physical WebSocket immediately. */

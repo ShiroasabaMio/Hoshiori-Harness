@@ -246,7 +246,14 @@ export default class XingyaoMemoryService extends Service {
       const queryText = parts.join('\n').trim()
       if (queryText.length > 0) {
         this.latestQueryBySession.set(agent.session.id, queryText)
-        this.rag.warmQueryVector(queryText)
+        const warm = this.rag.warmQueryVector(queryText)
+        return Promise.race([
+          warm,
+          new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, 350)
+            timer.unref()
+          }),
+        ])
       }
     }, { prepend: true })
     ctx.effect(() => ctx.xingyao.registerModule({

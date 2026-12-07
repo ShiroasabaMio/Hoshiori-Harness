@@ -58,7 +58,8 @@ const PROVIDER_DEFAULTS: Record<Exclude<EmbeddingProviderKind, 'none'>, { baseUr
   },
 }
 
-async function fetchRagJson<T>(init?: RequestInit): Promise<{ ok: true; data: T } | { ok: false; message: string }> {
+/** Read or update the profile memory recall settings. */
+export async function fetchRagJson<T>(init?: RequestInit): Promise<{ ok: true; data: T } | { ok: false; message: string }> {
   try {
     const res = await fetch(RAG_URL, {
       credentials: 'same-origin',

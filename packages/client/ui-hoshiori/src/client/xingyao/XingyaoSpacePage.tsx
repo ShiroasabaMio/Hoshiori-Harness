@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   HoshioriEmblem,
+  IconChevronUpOutlineRegular,
   IconRefreshOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -20,7 +21,6 @@ import {
   type XingyaoMemoryInput,
   type XingyaoMemoryQuery,
   type XingyaoMemorySettings,
-  type XingyaoMemorySettingsInput,
   type XingyaoPersonaLibrary,
   type XingyaoPersonaSaveInput,
   type XingyaoRelation,
@@ -31,9 +31,8 @@ import {
 } from './xingyao-api.ts'
 import { IdentityEditorPanel } from './IdentityEditorPanel.tsx'
 import { DiagnosticsPanel } from './DiagnosticsPanel.tsx'
-import { WebSearchSettingsPanel } from './WebSearchSettingsPanel.tsx'
+import { FunctionalModules } from './FunctionalModules.tsx'
 import { MemePacksPanel } from './MemePacksPanel.tsx'
-import { MemorySettingsPanel } from './MemorySettingsPanel.tsx'
 import { MemoryVaultPanel } from './MemoryVaultPanel.tsx'
 import { RelationsPanel } from './RelationsPanel.tsx'
 import channelCss from '../channels/CommunicationChannels.module.css'
@@ -50,6 +49,10 @@ export interface XingyaoSpaceInjected {
   returnToChat: () => void
   /** Open the scheduled task panel if exposed to this client. */
   openSchedules: () => void
+  /** Open the unified Hoshiori Control Center on a specific section. */
+  openControlCenter?: ((page?: import('../settings/control-center-types.ts').ControlCenterPageId) => void) | undefined
+  /** Open the installed extensions manager. */
+  openPlugins?: () => void
   hooks: { scheduleAvailable: HostObservable<boolean> }
   /** Optional custom API clients for testing. */
   xingyaoApi?: XingyaoApiClient | undefined
@@ -71,10 +74,6 @@ const tabs: readonly { id: XingyaoTabId; label: HoshioriKey }[] = [
   { id: 'identity', label: 'space.identity' },
   { id: 'memory', label: 'space.memory' },
   { id: 'relations', label: 'space.relations' },
-  { id: 'channels', label: 'space.channels' },
-  { id: 'memes', label: 'space.memes' },
-  { id: 'diagnostics', label: 'space.diagnostics' },
-  { id: 'modules', label: 'space.modules' },
 ]
 const initialMemoryQuery: XingyaoMemoryQuery = { includeArchived: false }
 const detailCopy: Record<Exclude<XingyaoTabId, 'overview'>, { title: HoshioriKey; hint: HoshioriKey }> = {
@@ -84,7 +83,7 @@ const detailCopy: Record<Exclude<XingyaoTabId, 'overview'>, { title: HoshioriKey
   channels: { title: 'space.channels', hint: 'space.channelHint' },
   memes: { title: 'space.memesTitle', hint: 'space.memesHint' },
   diagnostics: { title: 'space.diagnostics', hint: 'space.diagnosticsHint' },
-  modules: { title: 'space.runtime', hint: 'space.moduleHint' },
+  modules: { title: 'space.modules', hint: 'space.moduleHint' },
 }
 
 /**
@@ -94,6 +93,8 @@ const detailCopy: Record<Exclude<XingyaoTabId, 'overview'>, { title: HoshioriKey
 export function XingyaoSpacePage({
   desktop, returnToChat,
   openSchedules,
+  openControlCenter,
+  openPlugins,
   useScheduleAvailable,
   useStore,
   actions,
@@ -109,7 +110,15 @@ export function XingyaoSpacePage({
   const mode = useStore(state => state.mode)
   const scheduleAvailable = useScheduleAvailable(value => value)
   const activeTab = useStore(state => state.tab)
+  const workspace = useRef<HTMLDivElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [showTop, setShowTop] = useState(false)
+  useEffect(() => {
+    if (workspace.current !== null) workspace.current.scrollTop = 0
+    setShowTop(false)
+  }, [activeTab])
   const memorySubTab = useStore(state => state.memorySubTab)
+  const [channelEntry, setChannelEntry] = useState<'overview' | 'snowluma'>('overview')
   const sessionTitle = runtimeProps.useSessions(state => Object.values(state.byId)
     .find(session => (session.retainedBy.mainView ?? 0) > 0 && !session.blank)?.title)
   const [loading, setLoading] = useState(true)
@@ -122,8 +131,8 @@ export function XingyaoSpacePage({
   const [memories, setMemories] = useState<XingyaoMemory[]>([])
   const [memoryQuery, setMemoryQuery] = useState(initialMemoryQuery)
   const [loadingMemories, setLoadingMemories] = useState(false)
-  const [memorySettings, setMemorySettings] = useState<XingyaoMemorySettings | null>(null)
-  const [loadingMemorySettings, setLoadingMemorySettings] = useState(false)
+  const [, setMemorySettings] = useState<XingyaoMemorySettings | null>(null)
+  const [, setLoadingMemorySettings] = useState(false)
   const [onebotStatus, setOnebotStatus] = useState<OneBotRuntimeStatus | null>(null)
   const [onebotFriends, setOnebotFriends] = useState<string[]>([])
   const [onebotSelfId, setOnebotSelfId] = useState<string | null>(null)
@@ -283,6 +292,10 @@ export function XingyaoSpacePage({
     if (res.ok) {
       setOnebotStatus(res.data.runtime)
       const pendingRestart = res.data.runtime.restartRequired === true
+      if (res.data.runtime.appliedRevision !== res.data.revision && !pendingRestart) {
+        setBanner({ kind: 'error', message: res.data.runtime.recentError?.message ?? t('space.qqNoticeError') })
+        return
+      }
       setBanner({
         kind: 'success',
         message: pendingRestart
@@ -336,22 +349,6 @@ export function XingyaoSpacePage({
     } else {
       setBanner({ kind: 'error', message: `${res.error.message}（${res.error.code}）` })
     }
-  }
-
-  const handleSaveMemorySettings = async (input: XingyaoMemorySettingsInput): Promise<boolean> => {
-    if (!xingyaoApi.updateMemorySettings) return false
-    setSaving(true)
-    setBanner(null)
-    const res = await xingyaoApi.updateMemorySettings(input)
-    if (!mountedRef.current) return false
-    setSaving(false)
-    if (res.ok) {
-      setMemorySettings(res.data)
-      setBanner({ kind: 'success', message: t('space.memorySettingsSaved') })
-      return true
-    }
-    setBanner({ kind: 'error', message: `${res.error.message}（${res.error.code}）` })
-    return false
   }
 
   const handleSavePersona = async (preset: XingyaoPersonaSaveInput): Promise<boolean> => {
@@ -465,6 +462,7 @@ export function XingyaoSpacePage({
   )
 
   const selectTab = (tab: XingyaoTabId, nextMemorySubTab?: MemorySubTabId) => {
+    if (tab !== 'channels') setChannelEntry('overview')
     actions.setTab(tab)
     if (nextMemorySubTab !== undefined) actions.setMemorySubTab(nextMemorySubTab)
     setBanner(null)
@@ -478,8 +476,9 @@ export function XingyaoSpacePage({
   const details = activeTab === 'overview' ? undefined : detailCopy[activeTab]
 
   return (
-    <div className={css.workspace} data-xingyao-space="true" data-space-mode={mode} data-space-view={activeTab}
-      data-desktop-chrome={desktop || undefined}>
+    <div ref={workspace} className={css.workspace} data-xingyao-space="true" data-space-mode={mode} data-space-view={activeTab}
+      data-desktop-chrome={desktop || undefined} tabIndex={-1}
+      onScroll={(event) => { setShowTop(event.currentTarget.scrollTop > 200) }}>
       <div className={css.inner}>
         {(!desktop || activeTab !== 'overview') && <header className={css.spaceHeader}>
           <div className={css.navigationRow}>
@@ -497,6 +496,15 @@ export function XingyaoSpacePage({
               ))}
             </nav>
             <div className={css.headerActions}>
+              {openControlCenter !== undefined && (
+                <button
+                  type="button"
+                  className={channelCss.buttonSecondary}
+                  onClick={() => { openControlCenter('home') }}
+                >
+                  {t('settings.nav')} ↗
+                </button>
+              )}
               <button
                 type="button"
                 className={css.quietAction}
@@ -516,10 +524,19 @@ export function XingyaoSpacePage({
           <header className={css.detailHeading} data-subject-view={activeTab}>
             <div className={css.detailHeadingText}>
               {activeTab === 'identity' && <div className={css.detailSubject}>{identity?.name ?? t('space.defaultName')}</div>}
-              <h1>{t(details.title)}</h1>
+              <h1 ref={heading} tabIndex={-1}>{t(details.title)}</h1>
               <p>{t(details.hint)}</p>
             </div>
             {activeTab === 'identity' && <div className={css.dossierArt} aria-hidden="true" />}
+            {activeTab === 'memory' && openControlCenter !== undefined && (
+              <button
+                type="button"
+                className={channelCss.buttonSecondary}
+                onClick={() => { openControlCenter('memory') }}
+              >
+                前往设置中心调节压缩与整理 ↗
+              </button>
+            )}
           </header>
         )}
 
@@ -561,7 +578,16 @@ export function XingyaoSpacePage({
             onToggleChannel={onebotApi.toggleEnabled ? (enabled) => { void handleToggleChannel(enabled) } : undefined}
             sessionTitle={sessionTitle}
             scheduleAvailable={scheduleAvailable}
-            selectTab={selectTab}
+            selectTab={(tab, nextMemorySubTab) => {
+              if (openControlCenter !== undefined) {
+                if (tab === 'channels') { openControlCenter('qq'); return }
+                if (tab === 'memory' && nextMemorySubTab === 'settings') { openControlCenter('memory'); return }
+                if (tab === 'diagnostics') { openControlCenter('diagnostics'); return }
+                if (tab === 'modules' || tab === 'memes') { openControlCenter('modules'); return }
+              }
+              selectTab(tab, nextMemorySubTab)
+            }}
+            openControlCenter={openControlCenter}
             returnToChat={returnToChat}
             openSchedules={openSchedules}
             renderSlot={renderSlot}
@@ -590,53 +616,21 @@ export function XingyaoSpacePage({
 
         {activeTab === 'memory' && (
           <div className={css.memorySectionWrap}>
-            <div className={css.subtabBar} role="tablist" aria-label={t('space.memorySubtabAria')}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={memorySubTab === 'vault'}
-                className={clsx(css.subtabButton, memorySubTab === 'vault' && css.subtabButtonActive)}
-                onClick={() => { actions.setMemorySubTab('vault'); setBanner(null) }}
-              >
-                {t('space.memorySubtabVault')}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={memorySubTab === 'settings'}
-                className={clsx(css.subtabButton, memorySubTab === 'settings' && css.subtabButtonActive)}
-                onClick={() => { actions.setMemorySubTab('settings'); setBanner(null) }}
-              >
-                {t('space.memorySubtabSettings')}
-              </button>
-            </div>
-            {memorySubTab === 'vault'
-              ? (
-                <MemoryVaultPanel
-                  t={t}
-                  memories={memories}
-                  loading={loadingMemories}
-                  saving={saving}
-                  relationIds={relationIds}
-                  query={memoryQuery}
-                  onChangeQuery={(next) => {
-                    setMemoryQuery(next)
-                    void fetchMemories(next)
-                  }}
-                  onRefresh={() => { void fetchMemories(memoryQuery) }}
-                  onSaveMemory={handleSaveMemory}
-                  onDeleteMemory={handleDeleteMemory}
-                />
-              )
-              : (
-                <MemorySettingsPanel
-                  settings={memorySettings}
-                  loading={loadingMemorySettings}
-                  saving={saving}
-                  onebotApi={onebotApi}
-                  onSave={handleSaveMemorySettings}
-                />
-              )}
+            <MemoryVaultPanel
+              t={t}
+              memories={memories}
+              loading={loadingMemories}
+              saving={saving}
+              relationIds={relationIds}
+              query={memoryQuery}
+              onChangeQuery={(next) => {
+                setMemoryQuery(next)
+                void fetchMemories(next)
+              }}
+              onRefresh={() => { void fetchMemories(memoryQuery) }}
+              onSaveMemory={handleSaveMemory}
+              onDeleteMemory={handleDeleteMemory}
+            />
           </div>
         )}
 
@@ -658,11 +652,12 @@ export function XingyaoSpacePage({
             t={t}
             close={returnToChat}
             api={onebotApi}
+            initialSection={channelEntry}
             embedded
           />
         )}
 
-        {activeTab === 'memes' && <MemePacksPanel />}
+        {activeTab === 'memes' && <MemePacksPanel t={t} />}
 
         {activeTab === 'diagnostics' && (
           <DiagnosticsPanel
@@ -674,7 +669,20 @@ export function XingyaoSpacePage({
 
         {activeTab === 'modules' && (
           <div style={{ display: 'grid', gap: '20px' }}>
-            <WebSearchSettingsPanel />
+            <FunctionalModules
+              t={t}
+              onebot={onebotApi}
+              xingyao={xingyaoApi}
+              openPlugins={openPlugins}
+              navigate={(target) => {
+                if (target === 'memory' || target === 'rag') selectTab('memory', 'settings')
+                else if (target === 'memes') selectTab('memes')
+                else if (target === 'bridge') {
+                  setChannelEntry('snowluma')
+                  selectTab('channels')
+                } else selectTab('channels')
+              }}
+            />
             <div className={css.consoleGrid}>
               <section className={css.consoleZone}>
                 <h2>{t('space.modules')}</h2>
@@ -688,6 +696,21 @@ export function XingyaoSpacePage({
                 <CoreReadout t={t} core={status} loading={loading} channel={onebotStatus?.state} />
               </section>
             </div>
+          </div>
+        )}
+        {showTop && (
+          <div className={css.topReturnDock}>
+            <button className={css.topReturn} type="button"
+              onClick={() => {
+                (heading.current ?? workspace.current)?.focus({ preventScroll: true })
+                workspace.current?.scrollTo({
+                  top: 0,
+                  behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+                })
+              }}>
+              <IconChevronUpOutlineRegular size={16} />
+              {t('space.backToTop')}
+            </button>
           </div>
         )}
       </div>

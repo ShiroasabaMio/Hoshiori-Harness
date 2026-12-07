@@ -38,13 +38,21 @@
     "@deepseek-ai/cordis-plugin-im-core": "workspace:~",
     "@deepseek-ai/dsh-agent-preset": "workspace:*",
     "@deepseek-ai/dsh-client-ui-hoshiori": "workspace:*",
+    "@deepseek-ai/dsh-compaction-basic": "workspace:*",
+    "@deepseek-ai/dsh-compaction-tool-result-pruner": "workspace:*",
     "@deepseek-ai/dsh-experimental-xingyao-core": "workspace:*",
     "@deepseek-ai/dsh-experimental-xingyao-memory": "workspace:*",
     "@deepseek-ai/dsh-hoshiori-memes": "workspace:*",
     "@deepseek-ai/dsh-hoshiori-onebot": "workspace:*",
     "@deepseek-ai/dsh-hoshiori-onebot-bridge": "workspace:*",
+    "@deepseek-ai/dsh-hoshiori-video": "workspace:*",
     "@deepseek-ai/dsh-hoshiori-web-search": "workspace:*",
     "@deepseek-ai/dsh-im": "workspace:*",
-    "@deepseek-ai/dsh-persona": "workspace:*"
+    "@deepseek-ai/dsh-persona": "workspace:*",
+    "@deepseek-ai/dsh-tool-bash": "workspace:*",
+    "@deepseek-ai/dsh-tool-fs": "workspace:*",
+    "@deepseek-ai/dsh-tool-fs-search": "workspace:*",
+    "@deepseek-ai/dsh-tool-pwsh": "workspace:*",
+    "@deepseek-ai/dsh-tool-web": "workspace:*"
   }
 }

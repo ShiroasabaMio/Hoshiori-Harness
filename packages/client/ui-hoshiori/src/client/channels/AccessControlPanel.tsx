@@ -181,13 +181,13 @@ export function AccessControlPanel({
               )}
             </span>
             <span className={css.toggleDesc}>
-              协议层已可识别，但当前构建暂未实现完整群聊路由；后续随后端能力扩展后即可启用，并非永久限制。
+              {supportedSources.groupMessage ? '启用后接收群白名单内的消息，使用群聊设置控制回复条件。' : '当前配置未提供群聊路由。'}
             </span>
           </div>
           <Switch
             checked={supportedSources.groupMessage ? accessControl.groupMessageEnabled : false}
             disabled={disabled || !supportedSources.groupMessage}
-            label="允许群聊（当前构建暂未开放）"
+            label={supportedSources.groupMessage ? '允许群聊' : '允许群聊（当前构建暂未开放）'}
             onChange={(checked) => { onChangeAccessControl({ groupMessageEnabled: checked }) }}
           />
         </div>

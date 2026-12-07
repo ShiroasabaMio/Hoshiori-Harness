@@ -16,6 +16,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import XingyaoService, { type RelationId, type TurnCompletedSummary } from '../src/index.ts'
 import { identityDomain } from '../src/domains.ts'
 import { TurnSnapshotManager } from '../src/snapshot.ts'
+import { pingLlmTarget } from '../src/diagnostics.ts'
 
 const friend = {
   channel: 'web',
@@ -102,6 +103,8 @@ it('persists identity revisions and account-scoped channel bindings across resta
   await first.service.bindRelation(friend)
   const onebot = { ...friend, channel: 'onebot11', accountId: 'bot-1', displayName: 'QQ Alice' } as const
   await first.service.bindRelation(onebot)
+  const layout = { order: ['memes', 'memory'] as const, sizes: { memes: 'wide' as const } }
+  await first.service.updateModuleLayout({ ...layout, order: [...layout.order] })
   await first.ctx.fiber.dispose()
 
   const second = await boot(root)
@@ -110,6 +113,7 @@ it('persists identity revisions and account-scoped channel bindings across resta
   expect(second.service.resolveRelation(onebot)).toMatchObject({ displayName: 'QQ Alice' })
   expect(second.service.resolveRelation({ ...onebot, accountId: 'bot-2' })).toBeUndefined()
   expect(second.service.listRelations()).toHaveLength(2)
+  expect(second.service.getModuleLayout()).toEqual(layout)
 })
 
 it('freezes synchronous module projections across refresh and another assembly, then resets attribution', async () => {
@@ -205,11 +209,20 @@ it('serves HTTP reads and validated writes, and disposes routes with the plugin'
   expect(await (await call('relations', friend)).json()).toMatchObject({ ok: true, data: friend })
   expect(await (await call('relations')).json()).toMatchObject({ ok: true, data: [friend] })
   expect(await (await call('status')).json()).toMatchObject({ ok: true, data: { identityRevision: 1, relationCount: 1 } })
+  const layout = { order: ['bridge', 'memory'], sizes: { bridge: 'large' } }
+  expect((await call('module-layout', { ...layout, order: ['bridge', 'bridge'] })).status).toBe(400)
+  expect(await (await call('module-layout', layout)).json()).toEqual({ ok: true, data: layout })
+  expect(await (await call('module-layout')).json()).toEqual({ ok: true, data: layout })
 
   const invalid = await call('relations', { ...friend, role: 'admin' })
   expect(invalid.status).toBe(400)
   expect(invalid.headers.get('cache-control')).toBe('no-store')
   expect(await invalid.json()).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT', field: 'role' } })
+  const targets = [{ provider: 'test', model: 'model' }]
+  expect((await call('api-ping', { targets, timeoutMs: 0 })).status).toBe(200)
+  const invalidProbe = await call('api-ping', { targets, timeoutMs: 600_001 })
+  expect(invalidProbe.status).toBe(400)
+  expect(await invalidProbe.json()).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT', field: 'timeoutMs' } })
   await mounted.dispose()
   expect((await call('status')).status).toBe(404)
 })
@@ -367,4 +380,33 @@ it('resolves per-session persona and model overrides with scope inheritance', as
   const deltaBatch = service.getRuntimeLogs({ sinceId: cursorId, limit: 50 })
   expect(deltaBatch.entries.some(e => e.text.includes('incremental-log-beta'))).toBe(true)
   expect(deltaBatch.entries.every(e => e.id > cursorId)).toBe(true)
+})
+
+it('applies a probe deadline and lets an unlimited probe run until the caller cancels', async () => {
+  vi.useFakeTimers()
+  try {
+    const ctx = new Context()
+    vi.spyOn(ctx, 'get').mockImplementation(name => name === 'llm' ? {
+      async *stream({ signal }: { signal: AbortSignal }) {
+        await new Promise<void>((_resolve, reject) => {
+          signal.addEventListener('abort', () => { reject(signal.reason) }, { once: true })
+        })
+        yield { type: 'finish' }
+      },
+    } : undefined)
+    const target = { provider: 'test', model: 'model' }
+    const timed = pingLlmTarget(ctx, target, { timeoutMs: 1_000 })
+    await vi.advanceTimersByTimeAsync(1_000)
+    await expect(timed).resolves.toMatchObject({ ok: false, error: '请求超时（1 秒）' })
+
+    const cancel = new AbortController()
+    let settled = false
+    const unlimited = pingLlmTarget(ctx, target, { timeoutMs: 0, signal: cancel.signal }).finally(() => { settled = true })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(settled).toBe(false)
+    cancel.abort()
+    await expect(unlimited).resolves.toMatchObject({ ok: false, error: '请求已取消' })
+  } finally {
+    vi.useRealTimers()
+  }
 })

@@ -34,6 +34,9 @@ export interface OneBotRhythmConfig {
   botAccountIds?: string[]
   groupJudgeProvider?: string
   groupJudgeModel?: string
+  groupActiveReplyProbability?: number
+  casualRewriteEnabled?: boolean
+  casualRewriteMinChars?: number
 }
 
 export const DEFAULT_ONEBOT_RHYTHM: OneBotRhythmConfig = {
@@ -53,6 +56,9 @@ export const DEFAULT_ONEBOT_RHYTHM: OneBotRhythmConfig = {
   botAccountIds: [],
   groupJudgeProvider: '',
   groupJudgeModel: '',
+  groupActiveReplyProbability: 100,
+  casualRewriteEnabled: false,
+  casualRewriteMinChars: 140,
 }
 
 export interface OneBotAccessControlConfig {
@@ -72,11 +78,23 @@ export interface OneBotAgentBindingConfig {
 }
 
 export interface OneBotConfig {
+  hedging?: OneBotHedging
+  pausedChats?: string[]
   connection: OneBotConnectionConfig
   accessControl: OneBotAccessControlConfig
   agentBinding: OneBotAgentBindingConfig
   rhythm?: OneBotRhythmConfig
 }
+
+/** Local transport race for the current QQ channel. */
+export interface OneBotHedging {
+  enabled: boolean
+  waitSeconds: number
+  backups: Array<{ provider: string; model: string }>
+}
+
+/** Defaults for profiles saved before the optional hedge configuration existed. */
+export const DEFAULT_ONEBOT_HEDGING: OneBotHedging = { enabled: false, waitSeconds: 20, backups: [] }
 
 export type TokenSource = 'unset' | 'legacy' | 'managed'
 
@@ -219,7 +237,39 @@ export interface ValidateConfigPayload {
   token?: string
 }
 
+/** One non-content row of the owner's recent QQ activity. */
+export interface OneBotActivityRow {
+  key: string
+  chat: string
+  at: number
+  state: 'received' | 'merged' | 'ignored' | 'generating' | 'no-reply' | 'confirmed' | 'failed' | 'uncertain' | 'partial'
+  reason?: string
+  route?: string
+  sessionId?: string
+}
+
+/** Persisted owner reminder and its current delivery state. */
+export interface OneBotReminder {
+  id: string
+  chat: string
+  due: number
+  text: string
+  state: 'pending' | 'cancelled' | 'confirmed' | 'failed' | 'uncertain' | 'partial'
+}
+
+/** Current reply pauses and revision for optimistic settings updates. */
+export interface OneBotChatPauses {
+  revision: number
+  pausedChats: string[]
+}
+
 export interface OneBotApiClient {
+  getActivity?(): Promise<OneBotApiResult<OneBotActivityRow[]>>
+  getChatPauses?(): Promise<OneBotApiResult<OneBotChatPauses>>
+  setChatPaused?(chat: string, paused: boolean, expectedRevision: number): Promise<OneBotApiResult<OneBotChatPauses>>
+  listReminders?(): Promise<OneBotApiResult<OneBotReminder[]>>
+  createReminder?(chat: string, due: number, text: string): Promise<OneBotApiResult<OneBotReminder>>
+  cancelReminder?(id: string): Promise<OneBotApiResult<OneBotReminder>>
   getConfig(): Promise<OneBotApiResult<ConfigView>>
   saveConfig(payload: SaveConfigPayload): Promise<OneBotApiResult<ConfigView>>
   getStatus(): Promise<OneBotApiResult<RuntimeStatus>>
@@ -270,7 +320,16 @@ export function validateOneBotDraft(
   tokenConfigured: boolean,
 ): LocalValidationIssue[] {
   const issues: LocalValidationIssue[] = []
-  const { connection, agentBinding } = config
+  const { connection, agentBinding, hedging } = config
+
+  if (hedging !== undefined) {
+    if (!Number.isInteger(hedging.waitSeconds) || hedging.waitSeconds < 5 || hedging.waitSeconds > 120) {
+      issues.push({ field: 'hedging.waitSeconds', message: '对冲等待时间须为 5–120 秒之间的整数。' })
+    }
+    if (hedging.backups.some(route => !route.provider || !route.model)) {
+      issues.push({ field: 'hedging.backups', message: '请选择每条备用线路的服务商和模型，或删除未完成的线路。' })
+    }
+  }
 
   if (connection.host !== '127.0.0.1' && connection.host !== '::1') {
     issues.push({ field: 'connection.host', message: '监听地址仅支持 127.0.0.1 或 ::1。' })
@@ -418,6 +477,18 @@ async function requestJson<T>(
 /** Create the default browser HTTP client for OneBot 11 Settings API. */
 export function createOneBotApiClient(fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis)): OneBotApiClient {
   return {
+    getActivity: () => requestJson<OneBotActivityRow[]>(fetchImpl, '/activity', { method: 'GET' }),
+    getChatPauses: () => requestJson<OneBotChatPauses>(fetchImpl, '/chat-pause', { method: 'GET' }),
+    setChatPaused: (chat, paused, expectedRevision) => requestJson<OneBotChatPauses>(fetchImpl, '/chat-pause', {
+      method: 'POST', body: JSON.stringify({ chat, paused, expectedRevision }),
+    }),
+    listReminders: () => requestJson<OneBotReminder[]>(fetchImpl, '/reminders', { method: 'GET' }),
+    createReminder: (chat, due, text) => requestJson<OneBotReminder>(fetchImpl, '/reminders', {
+      method: 'POST', body: JSON.stringify({ action: 'create', chat, due, text }),
+    }),
+    cancelReminder: id => requestJson<OneBotReminder>(fetchImpl, '/reminders', {
+      method: 'POST', body: JSON.stringify({ action: 'cancel', id }),
+    }),
     getConfig: () => requestJson<ConfigView>(fetchImpl, '/config', { method: 'GET' }),
     saveConfig: (payload) => {
       const body: SaveConfigPayload = {

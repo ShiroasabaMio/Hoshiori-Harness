@@ -16,7 +16,7 @@ describe('GroupContextBuffer and ImageContextCache', () => {
 
     const formatted = buffer.formatRecentContext('100', { now: t0, excludeMessageId: '4' })
     expect(formatted).toContain('[群聊近期上下文]')
-    expect(formatted).toContain('- 乙(u2): 第二句')
+    expect(formatted).toMatch(/- \[\d{2}:\d{2}:\d{2}\] 乙\(QQ:u2\): 第二句/)
     expect(formatted).not.toContain('旧消息')
     expect(formatted).not.toContain('第三句')
     expect(formatted).not.toContain('不该串群')

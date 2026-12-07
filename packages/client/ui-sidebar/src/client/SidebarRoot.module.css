@@ -40,7 +40,7 @@
 
 /* The brand stays in the sidebar; fixed caption controls survive zero-width collapse. */
 :global([data-windows-titlebar]) .root .logoRow {
-  height: 40px;
+  min-height: 40px;
   margin: 0;
   padding: 0;
 }
@@ -54,6 +54,7 @@
 }
 
 :global([data-windows-titlebar]) .root.collapsed .logoRow {
+  min-height: 0;
   height: 0;
 }
 
@@ -258,7 +259,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  height: 60px;
+  min-height: 60px;
   padding: 8px 0 8px 8px;
   margin-bottom: 0;
   box-sizing: border-box;
@@ -266,6 +267,7 @@
 }
 
 .collapsed .logoRow {
+  min-height: 36px;
   height: 36px;
   padding: 0;
   margin-bottom: 12px;
@@ -304,7 +306,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 28px;
+  min-height: 28px;
   min-width: 0;
 }
 
@@ -326,7 +328,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 24px;
+  min-height: 24px;
   font-size: 18px;
   font-weight: 600;
   line-height: 24px;

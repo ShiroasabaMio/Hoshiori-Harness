@@ -92,7 +92,7 @@ export default class HoshioriMemesService extends Service {
         name: 'hoshiori:memes',
         order: 70,
         interpolate: false,
-        text: () => this.renderPromptSection(),
+        text: assembleCtx => this.renderPromptSection(assembleCtx?.session?.id),
       })
     })
     this.ctx.inject(['connection'], (scoped) => {
@@ -100,13 +100,22 @@ export default class HoshioriMemesService extends Service {
     })
   }
 
-  private renderPromptSection(): string {
+  private renderPromptSection(sessionId?: string): string {
     const settings = this.store.getSettings()
     if (!settings.enabled || !settings.promptInjectionEnabled) return ''
-    // Only inject strictly validated category identifiers — never inject third-party pack descriptions into system prompts.
+    if (sessionId !== undefined) {
+      const im = (this.ctx as unknown as {
+        get?: (name: string) => { sessions?: { get?: (id: string) => unknown } } | undefined
+      }).get?.('im')
+      if (im?.sessions?.get !== undefined && im.sessions.get(sessionId) === undefined) {
+        // Desktop sessions do not render [meme:...] stickers — keep desktop prompts clean.
+        return ''
+      }
+    }
+    // Only inject strictly validated category IDs (including Unicode names); never inject pack descriptions.
     const safeCategoryIds = this.store.enabledCategories()
       .map(c => c.id.trim())
-      .filter(id => /^[a-z0-9_-]{1,32}$/iu.test(id))
+      .filter(id => /^[\p{L}\p{N}_-]{1,32}$/u.test(id))
       .slice(0, 20)
     if (safeCategoryIds.length === 0) return ''
     return [

@@ -221,6 +221,7 @@ export class XingyaoRagEngine {
   private readonly vectors = new Map<string, VectorCacheEntry>()
   private readonly removedVersions = new Map<string, number>()
   private readonly queryVectorCache = new Map<string, { vector: readonly number[]; cachedAt: number }>()
+  private readonly inFlightQueries = new Map<string, Promise<void>>()
   private readonly configPath: string
   private readonly secretPath: string
   private readonly cachePath: string
@@ -439,63 +440,141 @@ export class XingyaoRagEngine {
     return this.config.embeddingProvider !== 'none' && this.resolveApiKey() !== undefined
   }
 
-  /** Fetch an embedding vector for a single string using the configured provider. */
-  async embedText(text: string, inputType: 'document' | 'query' = 'document', timeoutMs = 10_000): Promise<readonly number[]> {
+  /** Fetch embedding vectors for a batch of texts, with automatic 429/503 rate-limit backoff retry. */
+  async embedBatch(
+    texts: readonly string[],
+    inputType: 'document' | 'query' = 'document',
+    timeoutMs = 30_000,
+  ): Promise<readonly (readonly number[])[]> {
+    if (texts.length === 0) return []
     const provider = this.config.embeddingProvider
     if (provider === 'none') throw new Error('尚未启用向量模型。')
     const apiKey = this.resolveApiKey()
     if (!apiKey) throw new Error(`未找到可用的向量 API Key（环境变量 ${this.effectiveApiKeyEnv()} 未设置）。`)
     const model = this.effectiveModel()
     const baseUrl = this.effectiveBaseUrl()
-    const signal = AbortSignal.timeout(timeoutMs)
 
-    if (provider === 'gemini') {
+    const parseRetryAfterMs = (header: string | null, attempt: number): number => {
+      if (header !== null) {
+        const secs = Number(header.trim())
+        if (Number.isFinite(secs) && secs > 0) return Math.min(60_000, Math.ceil(secs * 1000) + 250)
+        const targetMs = Date.parse(header)
+        if (Number.isFinite(targetMs) && targetMs > Date.now()) {
+          return Math.min(60_000, targetMs - Date.now() + 250)
+        }
+      }
+      if (provider === 'voyage') return Math.min(30_000, 21_000 + attempt * 2_000)
+      return Math.min(30_000, 3_000 * (2 ** attempt))
+    }
+
+    const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) })
+
+    const runOnce = async (): Promise<Response> => {
+      const signal = AbortSignal.timeout(timeoutMs)
+      if (provider === 'gemini') {
+        const normalizedBase = baseUrl.replace(/\/+$/u, '')
+        const modelPath = model.startsWith('models/') ? model : `models/${model}`
+        const taskType = inputType === 'query' ? 'RETRIEVAL_QUERY' : 'RETRIEVAL_DOCUMENT'
+        if (texts.length === 1) {
+          const url = `${normalizedBase}/${modelPath}:embedContent?key=${encodeURIComponent(apiKey)}`
+          return fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: modelPath,
+              content: { parts: [{ text: texts[0] }] },
+              taskType,
+            }),
+            signal,
+          })
+        }
+        const url = `${normalizedBase}/${modelPath}:batchEmbedContents?key=${encodeURIComponent(apiKey)}`
+        return fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            requests: texts.map(text => ({
+              model: modelPath,
+              content: { parts: [{ text }] },
+              taskType,
+            })),
+          }),
+          signal,
+        })
+      }
+
       const normalizedBase = baseUrl.replace(/\/+$/u, '')
-      const modelPath = model.startsWith('models/') ? model : `models/${model}`
-      const url = `${normalizedBase}/${modelPath}:embedContent?key=${encodeURIComponent(apiKey)}`
-      const res = await fetch(url, {
+      const endpoint = normalizedBase.endsWith('/embeddings')
+        ? normalizedBase
+        : `${normalizedBase}/embeddings`
+      const payload: Record<string, unknown> = provider === 'voyage'
+        ? { model, input: [...texts], input_type: inputType }
+        : { model, input: texts.length === 1 ? texts[0] : [...texts] }
+      return fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: modelPath,
-          content: { parts: [{ text }] },
-          taskType: inputType === 'query' ? 'RETRIEVAL_QUERY' : 'RETRIEVAL_DOCUMENT',
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(payload),
         signal,
       })
-      if (!res.ok) {
-        const body = await res.text().catch(() => '')
-        throw new Error(`Gemini Embedding HTTP ${res.status}: ${body.slice(0, 160)}`)
-      }
-      const data = await res.json() as { embedding?: { values?: number[] } }
-      const values = data.embedding?.values
-      if (!Array.isArray(values) || values.length === 0) throw new Error('Gemini Embedding 返回了空向量。')
-      return values
     }
 
-    const endpoint = baseUrl.endsWith('/embeddings')
-      ? baseUrl
-      : `${baseUrl.replace(/\/+$/u, '')}/embeddings`
-    const payload: Record<string, unknown> = provider === 'voyage'
-      ? { model, input: [text], input_type: inputType }
-      : { model, input: text }
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify(payload),
-      signal,
-    })
-    if (!res.ok) {
-      const body = await res.text().catch(() => '')
-      throw new Error(`${provider} Embedding HTTP ${res.status}: ${body.slice(0, 160)}`)
+    const maxAttempts = 5
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const res = await runOnce()
+      if ((res.status === 429 || res.status === 503) && attempt + 1 < maxAttempts) {
+        const waitMs = parseRetryAfterMs(res.headers.get('retry-after'), attempt)
+        await res.text().catch(() => '')
+        await sleep(waitMs)
+        continue
+      }
+      if (!res.ok) {
+        const body = await res.text().catch(() => '')
+        const label = provider === 'gemini' ? 'Gemini' : provider
+        throw new Error(`${label} Embedding HTTP ${res.status}: ${body.slice(0, 160)}`)
+      }
+      if (provider === 'gemini') {
+        if (texts.length === 1) {
+          const data = await res.json() as { embedding?: { values?: number[] } }
+          const values = data.embedding?.values
+          if (!Array.isArray(values) || values.length === 0) throw new Error('Gemini Embedding 返回了空向量。')
+          return [values]
+        }
+        const data = await res.json() as { embeddings?: Array<{ values?: number[] }> }
+        const list = data.embeddings
+        if (!Array.isArray(list) || list.length !== texts.length) {
+          throw new Error('Gemini Batch Embedding 返回数量不匹配。')
+        }
+        return list.map((item) => {
+          if (!Array.isArray(item.values) || item.values.length === 0) {
+            throw new Error('Gemini Batch Embedding 返回了空向量。')
+          }
+          return item.values
+        })
+      }
+      const data = await res.json() as { data?: Array<{ index?: number; embedding?: number[] }> }
+      const list = data.data
+      if (!Array.isArray(list) || list.length !== texts.length) {
+        throw new Error(`${provider} Embedding 返回数量不匹配。`)
+      }
+      const ordered = [...list].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+      return ordered.map((item) => {
+        if (!Array.isArray(item.embedding) || item.embedding.length === 0) {
+          throw new Error(`${provider} Embedding 返回了空向量。`)
+        }
+        return item.embedding
+      })
     }
-    const data = await res.json() as { data?: Array<{ embedding?: number[] }> }
-    const values = data.data?.[0]?.embedding
-    if (!Array.isArray(values) || values.length === 0) throw new Error(`${provider} Embedding 返回了空向量。`)
-    return values
+    throw new Error(`${provider} Embedding 触发速率限制，多次重试后仍失败。`)
+  }
+
+  /** Fetch an embedding vector for a single string using the configured provider. */
+  async embedText(text: string, inputType: 'document' | 'query' = 'document', timeoutMs = 10_000): Promise<readonly number[]> {
+    const [vec] = await this.embedBatch([text], inputType, timeoutMs)
+    if (vec === undefined) throw new Error('Embedding 返回了空向量。')
+    return vec
   }
 
   /** Test the currently configured embedding provider & model. */
@@ -546,36 +625,64 @@ export class XingyaoRagEngine {
     return true
   }
 
-  /** Rebuild/backfill vectors for all active memories. */
+  /** Rebuild/backfill vectors for all active memories in rate-limit-friendly batches with per-batch persistence. */
   async reindexAll(records: readonly MemoryRecord[]): Promise<{ indexed: number; skipped: number; failed: number }> {
     if (!this.isEmbeddingReady()) throw new Error('尚未启用向量模型或缺少可用的 API Key。')
     const modelKey = this.currentModelKey()
     let indexed = 0
     let skipped = 0
     let failed = 0
+    const pending: Array<{ record: MemoryRecord; hash: string; text: string; revBefore: number }> = []
+    const nowStart = Date.now()
     for (const record of records) {
-      if (record.archived || record.forgotten || (record.expiresAt != null && record.expiresAt <= Date.now())) continue
+      if (record.archived || record.forgotten || (record.expiresAt != null && record.expiresAt <= nowStart)) continue
       const hash = contentHash(record)
       const existing = this.vectors.get(record.id)
       if (existing && existing.hash === hash && existing.modelKey === modelKey) {
         skipped += 1
         continue
       }
-      const revBefore = this.removedVersions.get(record.id) ?? 0
+      pending.push({
+        record,
+        hash,
+        text: `${record.content}${record.tags.length > 0 ? ` [${record.tags.join(', ')}]` : ''}`,
+        revBefore: this.removedVersions.get(record.id) ?? 0,
+      })
+    }
+
+    const batchSize = 32
+    for (let offset = 0; offset < pending.length; offset += batchSize) {
+      if (this.currentModelKey() !== modelKey) break
+      const batch = pending.slice(offset, offset + batchSize)
+      let batchIndexed = 0
       try {
-        const vector = await this.embedText(`${record.content}${record.tags.length > 0 ? ` [${record.tags.join(', ')}]` : ''}`, 'document')
-        if ((this.removedVersions.get(record.id) ?? 0) !== revBefore || this.currentModelKey() !== modelKey) {
-          continue
-        }
+        const vectors = await this.embedBatch(batch.map(item => item.text), 'document', 45_000)
         const now = Date.now()
-        this.vectors.set(record.id, { hash, modelKey, vector, updatedAt: now })
-        this.lastIndexedAt = now
-        indexed += 1
+        for (let i = 0; i < batch.length; i += 1) {
+          const item = batch[i]
+          const vector = vectors[i]
+          if (item === undefined || vector === undefined) {
+            failed += 1
+            continue
+          }
+          if ((this.removedVersions.get(item.record.id) ?? 0) !== item.revBefore || this.currentModelKey() !== modelKey) {
+            continue
+          }
+          this.vectors.set(item.record.id, { hash: item.hash, modelKey, vector, updatedAt: now })
+          this.lastIndexedAt = now
+          indexed += 1
+          batchIndexed += 1
+        }
       } catch {
-        failed += 1
+        failed += batch.length
+      }
+      if (batchIndexed > 0) {
+        await this.persistVectors()
+      }
+      if (offset + batchSize < pending.length) {
+        await new Promise<void>((resolve) => { setTimeout(resolve, 250) })
       }
     }
-    if (indexed > 0) await this.persistVectors()
     return { indexed, skipped, failed }
   }
 
@@ -609,17 +716,23 @@ export class XingyaoRagEngine {
   }
 
   /** Asynchronously warm the query vector cache for upcoming recall turns. */
-  warmQueryVector(queryText: string): void {
+  warmQueryVector(queryText: string): Promise<void> {
     const trimmed = queryText.trim().slice(0, 200)
-    if (!trimmed || !this.isEmbeddingReady()) return
+    if (!trimmed || !this.isEmbeddingReady()) return Promise.resolve()
     const key = `${this.currentModelKey()}:${trimmed}`
-    if (this.queryVectorCache.has(key)) return
-    void this.embedText(trimmed, 'query', 6_000).then((vector) => {
+    if (this.queryVectorCache.has(key)) return Promise.resolve()
+    const existing = this.inFlightQueries.get(key)
+    if (existing !== undefined) return existing
+    const task = this.embedText(trimmed, 'query', 6_000).then((vector) => {
       this.queryVectorCache.set(key, { vector, cachedAt: Date.now() })
       if (this.queryVectorCache.size > 64) {
         const oldest = this.queryVectorCache.keys().next()
         if (!oldest.done) this.queryVectorCache.delete(oldest.value)
       }
-    }).catch(() => {})
+    }).catch(() => {}).finally(() => {
+      this.inFlightQueries.delete(key)
+    })
+    this.inFlightQueries.set(key, task)
+    return task
   }
 }

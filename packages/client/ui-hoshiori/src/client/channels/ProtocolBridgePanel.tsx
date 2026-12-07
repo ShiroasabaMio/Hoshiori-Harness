@@ -28,7 +28,7 @@ interface BridgePresetTemplate {
   readonly defaults: BridgeProfileConfig
 }
 
-interface BridgeStatusSnapshot {
+export interface BridgeStatusSnapshot {
   readonly config: BridgeProfileConfig
   readonly presets: readonly BridgePresetTemplate[]
   readonly probe: {
@@ -51,7 +51,7 @@ interface BridgeApiEnvelope<T> {
   readonly error?: { readonly code: string; readonly message: string }
 }
 
-const BRIDGE_BASE = '/api/hoshiori/onebot-bridge'
+export const BRIDGE_BASE = '/api/hoshiori/onebot-bridge'
 
 function stateBadge(state: BridgeRuntimeState, port: number): { label: string; className: string | undefined } {
   switch (state) {

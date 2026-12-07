@@ -304,6 +304,17 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   const retryFailure = retryNode === undefined || retryDefaults === undefined || props.credentialOnly === true
     ? undefined
     : retryPolicyFailure(schema, retryNode, schema.getPath(draft, ['retryPolicy']), retryDefaults, t)
+  const idlePath = ['streamIdleTimeoutMs']
+  const idleNode = schema.nodeAtPath(root, [...settingsPath, ...idlePath])
+  const [idleText, setIdleText] = useState(() => {
+    const value = schema.getPath(draft, idlePath)
+    return typeof value === 'number' ? String(value / 1000) : ''
+  })
+  const idleDefault = schema.getPath(fallback, idlePath) ?? idleNode?.meta.default
+  const idleMs = Number(idleText) * 1000
+  const idleMax = idleNode?.meta.max
+  const idleInvalid = idleNode !== undefined && props.credentialOnly !== true && idleText.trim() !== ''
+    && (!Number.isFinite(idleMs) || idleMs <= 0 || (typeof idleMax === 'number' && idleMs > idleMax))
   const keyFailure = apiKeyFailure(keyText)
   // What a probe or a write must carry: the typed key with paste whitespace
   // removed. A blank field yields an empty string, which both call sites read
@@ -666,6 +677,27 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                     </div>
                   )
                   : null}
+                {idleNode === undefined ? null : (
+                  <label className={styles['field']}>
+                    <span className={styles['fieldLabel']}>{t('streamIdleSeconds')}</span>
+                    <input
+                      className={styles['input']}
+                      inputMode="decimal"
+                      value={idleText}
+                      placeholder={typeof idleDefault === 'number' ? String(idleDefault / 1000) : undefined}
+                      disabled={disabled}
+                      aria-invalid={idleInvalid}
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setIdleText(value)
+                        setDraft(current => value.trim() === ''
+                          ? schema.deletePath(current, idlePath)
+                          : schema.setPath(current, idlePath, Number(value) * 1000))
+                      }}
+                    />
+                    {idleInvalid ? <span className={styles['error']}>{t('streamIdleInvalid')}</span> : null}
+                  </label>
+                )}
                 {retryDefaults === undefined
                   ? null
                   : (
@@ -717,9 +749,9 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
         onCancel={() => { props.onClose(false) }}
         onSubmit={() => {
           if ((props.credentialOnly !== true && modelFailure !== undefined)
-            || retryFailure !== undefined || shownKeyFailure !== undefined) {
+            || retryFailure !== undefined || idleInvalid || shownKeyFailure !== undefined) {
             // The retry fields sit in a fold that may be closed; the model list unfolds its own rows.
-            if (retryFailure !== undefined) setCustomizedOpen(true)
+            if (retryFailure !== undefined || idleInvalid) setCustomizedOpen(true)
             setRefused({ attempt: refused.attempt + 1, keyMissing: protocolKeyMissing })
             return
           }

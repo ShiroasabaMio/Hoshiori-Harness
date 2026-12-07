@@ -23,7 +23,7 @@ use windows_sys::Win32::System::JobObjects::{
 };
 
 const PROTOCOL: &str = "hoshiori-core/1";
-const STARTUP_TIMEOUT: Duration = Duration::from_secs(45);
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(90);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(7);
 const POLL: Duration = Duration::from_millis(100);
 

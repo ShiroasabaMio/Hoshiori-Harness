@@ -55,6 +55,12 @@ describe('HoshioriWebSearchService', () => {
       expect(afterPartial.config.maxResults).toBe(8)
       expect(afterPartial.config.hasApiKey).toBe(true)
 
+      const paused = await svc.updateConfig({ enabled: false })
+      expect(paused).toMatchObject({ available: false, config: { enabled: false, provider: 'tavily', hasApiKey: true } })
+      await expect(svc.search({ query: 'Hoshiori' })).rejects.toThrow('尚未启用')
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(await svc.updateConfig({ enabled: true })).toMatchObject({ available: true, config: { hasApiKey: true } })
+
       // Execute through native ctx.web.search()
       const res = await ctx.web.search({ query: 'Hoshiori' })
       expect(res.content).toBe('Tavily 摘要')

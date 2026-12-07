@@ -33,6 +33,7 @@ export const zh = {
   ...scheduleSummaryZh,
   'channels.nav': '通信渠道',
   'xingyao.nav': '星瑶空间',
+  'settings.nav': '设置中心',
 } satisfies Record<string, string>
 
 /** Hoshiori locale key union. */
@@ -44,6 +45,7 @@ export const en = {
   ...scheduleSummaryEn,
   'channels.nav': 'Communication Channels',
   'xingyao.nav': 'Xingyao Space',
+  'settings.nav': 'Settings Center',
 } satisfies Record<HoshioriKey, string>
 
 /** Japanese dictionary. */
@@ -52,6 +54,7 @@ export const ja = {
   ...scheduleSummaryEn,
   'channels.nav': '通信チャネル',
   'xingyao.nav': '星瑶スペース',
+  'settings.nav': '設定センター',
 } satisfies Record<HoshioriKey, string>
 
 /** Spanish dictionary. */
@@ -60,6 +63,7 @@ export const es = {
   ...scheduleSummaryEn,
   'channels.nav': 'Communication Channels',
   'xingyao.nav': 'Xingyao Space',
+  'settings.nav': 'Centro de configuración',
 } satisfies Record<HoshioriKey, string>
 
 /** French dictionary. */
@@ -68,6 +72,7 @@ export const fr = {
   ...scheduleSummaryEn,
   'channels.nav': 'Canaux de communication',
   'xingyao.nav': 'Espace Xingyao',
+  'settings.nav': 'Centre des paramètres',
 } satisfies Record<HoshioriKey, string>
 
 /** German dictionary. */
@@ -76,6 +81,7 @@ export const de = {
   ...scheduleSummaryEn,
   'channels.nav': 'Kommunikationskanäle',
   'xingyao.nav': 'Xingyao-Bereich',
+  'settings.nav': 'Einstellungszentrum',
 } satisfies Record<HoshioriKey, string>
 
 /** Russian dictionary. */
@@ -84,6 +90,7 @@ export const ru = {
   ...scheduleSummaryEn,
   'channels.nav': 'Каналы связи',
   'xingyao.nav': 'Пространство Xingyao',
+  'settings.nav': 'Центр настроек',
 } satisfies Record<HoshioriKey, string>
 
 /** Portuguese dictionary. */
@@ -92,4 +99,5 @@ export const pt = {
   ...scheduleSummaryEn,
   'channels.nav': 'Canais de comunicação',
   'xingyao.nav': 'Espaço Xingyao',
+  'settings.nav': 'Centro de configurações',
 } satisfies Record<HoshioriKey, string>

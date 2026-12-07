@@ -2,15 +2,17 @@
 import { HoshioriEmblem } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { createSpaceStore, MemorySubTabId, SpaceMode, XingyaoTabId } from './space-store.ts'
+import type { createSpaceStore, SpaceMode } from './space-store.ts'
 import css from './XingyaoSpace.module.css'
 
 /** Actions that navigate the desktop window without modifying the active Session. */
 export interface DesktopWorkspaceInjected {
   openHome: () => void
+  openSettings?: () => void
   returnToChat: () => void
   openSchedules: () => void
   homePanel: MainPanelId
+  settingsPanel?: MainPanelId
   schedulePanel: MainPanelId
   hooks: { scheduleAvailable: HostObservable<boolean> }
 }
@@ -37,8 +39,8 @@ export function SpaceModeSwitch({ mode, setMode, t }: PropsLocale<'hoshiori'> & 
 
 /** @param props - Current route, mode, and authorized destination actions. */
 export function DesktopWorkspaceBar({
-  t, useStore, actions, usePanelInfo, useScheduleAvailable, homePanel, schedulePanel,
-  openHome, returnToChat, openSchedules,
+  t, useStore, actions, usePanelInfo, useScheduleAvailable, homePanel, settingsPanel, schedulePanel,
+  openHome, openSettings, returnToChat, openSchedules,
 }: DesktopWorkspaceProps) {
   const mode = useStore(state => state.mode)
   const tab = useStore(state => state.tab)
@@ -49,12 +51,6 @@ export function DesktopWorkspaceBar({
     actions.setTab('overview')
     if (panel !== homePanel) openHome()
   }
-  const openSpaceTab = (nextTab: XingyaoTabId, memorySubTab?: MemorySubTabId) => {
-    actions.setTab(nextTab)
-    if (memorySubTab !== undefined) actions.setMemorySubTab(memorySubTab)
-    if (panel !== homePanel) openHome()
-  }
-  const inSpaceDetail = panel === homePanel && !overview
   const selectMode = (next: SpaceMode) => {
     // C1: Mode switch only changes visual presentation, preserving the open view and any unsaved draft.
     actions.setMode(next)
@@ -72,18 +68,10 @@ export function DesktopWorkspaceBar({
           aria-current={panel === null ? 'page' : undefined} onClick={returnToChat}>
           {t('space.desktopChat')}
         </button>}
-        {/* C2: Only show space shortcuts while outside space detail tabs to avoid duplicate nav rows at 640px. */}
-        {!overview && !inSpaceDetail && <button type="button" className={css.desktopDestination}
-          onClick={() => { openSpaceTab('memory', 'settings') }}>
-          {t('space.desktopMemorySettings')}
-        </button>}
-        {!overview && !inSpaceDetail && <button type="button" className={css.desktopDestination}
-          onClick={() => { openSpaceTab('channels') }}>
-          {t('space.desktopChannels')}
-        </button>}
-        {!overview && !inSpaceDetail && <button type="button" className={css.desktopDestination}
-          onClick={() => { openSpaceTab('diagnostics') }}>
-          {t('space.diagnostics')}
+        {openSettings !== undefined && <button type="button" className={css.desktopDestination}
+          aria-current={settingsPanel !== undefined && panel === settingsPanel ? 'page' : undefined}
+          onClick={() => { openSettings() }}>
+          {t('settings.nav')}
         </button>}
         {!overview && hasSchedule && <button type="button" className={css.desktopDestination}
           aria-current={panel === schedulePanel ? 'page' : undefined} onClick={openSchedules}>

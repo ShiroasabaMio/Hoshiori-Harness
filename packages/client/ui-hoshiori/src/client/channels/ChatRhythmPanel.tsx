@@ -53,6 +53,25 @@ export function ChatRhythmPanel({
   const [modelsByProvider, setModelsByProvider] = useState<Record<string, ModelOption[]>>({})
   const [loadingProviders, setLoadingProviders] = useState<Record<string, boolean>>({})
 
+  const propWakeText = effective.groupWakeNames.join(', ')
+  const propGroupIdsText = (accessControl.allowGroupIds ?? []).join(', ')
+  const propBotIdsText = (effective.botAccountIds ?? []).join(', ')
+  const [wakeText, setWakeText] = useState(propWakeText)
+  const [groupIdsText, setGroupIdsText] = useState(propGroupIdsText)
+  const [botIdsText, setBotIdsText] = useState(propBotIdsText)
+
+  useEffect(() => {
+    setWakeText(prev => (parseList(prev).join(', ') === propWakeText ? prev : propWakeText))
+  }, [propWakeText])
+
+  useEffect(() => {
+    setGroupIdsText(prev => (parseGroupIds(prev).join(', ') === propGroupIdsText ? prev : propGroupIdsText))
+  }, [propGroupIdsText])
+
+  useEffect(() => {
+    setBotIdsText(prev => (parseGroupIds(prev).join(', ') === propBotIdsText ? prev : propBotIdsText))
+  }, [propBotIdsText])
+
   const loadModelsFor = useCallback(async (providerId: string): Promise<ModelOption[]> => {
     if (api === undefined || providerId.trim().length === 0) return []
     setLoadingProviders(prev => ({ ...prev, [providerId]: true }))
@@ -259,10 +278,12 @@ export function ChatRhythmPanel({
             id="ob-group-wake"
             className={css.input}
             disabled={disabled || effective.groupReplyMode === 'quiet'}
-            defaultValue={effective.groupWakeNames.join(', ')}
+            value={wakeText}
             placeholder="星瑶, 小星瑶, xingyao"
-            onBlur={(e) => {
-              const names = parseList(e.target.value)
+            onChange={(e) => {
+              const raw = e.target.value
+              setWakeText(raw)
+              const names = parseList(raw)
               onChangeRhythm({ groupWakeNames: names.length > 0 ? names : ['星瑶'] })
             }}
           />
@@ -274,10 +295,12 @@ export function ChatRhythmPanel({
             id="ob-group-ids"
             className={css.input}
             disabled={disabled}
-            defaultValue={(accessControl.allowGroupIds ?? []).join(', ')}
+            value={groupIdsText}
             placeholder="例如：711587150, 881867482"
-            onBlur={(e) => {
-              onChangeAccessControl({ allowGroupIds: parseGroupIds(e.target.value) })
+            onChange={(e) => {
+              const raw = e.target.value
+              setGroupIdsText(raw)
+              onChangeAccessControl({ allowGroupIds: parseGroupIds(raw) })
             }}
           />
         </label>
@@ -309,6 +332,85 @@ export function ChatRhythmPanel({
             onChange={(e) => { onChangeRhythm({ groupDailyReplyLimit: clampInt(e.target.value, 30, 0, 500) }) }}
           />
         </label>
+
+        <div className={`${css.field} ${css.fieldFull}`}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span className={css.label}>
+              群聊接话活跃度（仅主动模式）· {effective.groupActiveReplyProbability ?? 100}%
+            </span>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {[
+                { label: '安静潜水 15%', value: 15 },
+                { label: '适度搭话 40%', value: 40 },
+                { label: '热情活跃 75%', value: 75 },
+                { label: '全听裁判 100%', value: 100 },
+              ].map(preset => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  className={css.button}
+                  disabled={disabled || !activeMode}
+                  style={{
+                    padding: '4px 10px',
+                    fontSize: '12px',
+                    opacity: (effective.groupActiveReplyProbability ?? 100) === preset.value ? 1 : 0.75,
+                  }}
+                  onClick={() => { onChangeRhythm({ groupActiveReplyProbability: preset.value }) }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <input
+            id="ob-group-activity"
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            disabled={disabled || !activeMode}
+            value={effective.groupActiveReplyProbability ?? 100}
+            onChange={(e) => {
+              onChangeRhythm({ groupActiveReplyProbability: clampInt(e.target.value, 100, 0, 100) })
+            }}
+          />
+          <span className={css.fieldHint}>
+            在主动接话模式下控制星瑶参与群聊插嘴的概率，调低可减少刷屏、只在有意思的话题时偶尔冒泡。
+          </span>
+        </div>
+
+        <div className={`${css.toggleRow} ${css.fieldFull}`}>
+          <div className={css.cardTitleGroup}>
+            <span className={css.label}>去百科腔 / 口语化自然重写</span>
+            <span className={css.fieldHint}>
+              日常 QQ 聊天若滑出分点列表、标题或长篇说教腔（代码块自动豁免），发出前自动改写为简短自然的 QQ 口语。
+            </span>
+          </div>
+          <Switch
+            checked={effective.casualRewriteEnabled === true}
+            disabled={disabled}
+            label="去百科腔口语化重写"
+            onChange={(checked) => { onChangeRhythm({ casualRewriteEnabled: checked }) }}
+          />
+        </div>
+
+        {effective.casualRewriteEnabled === true && (
+          <label className={css.field} htmlFor="ob-casual-rewrite-min">
+            <span className={css.label}>去百科腔触发字数阈值（60–1000）</span>
+            <input
+              id="ob-casual-rewrite-min"
+              type="number"
+              min={60}
+              max={1000}
+              className={css.input}
+              disabled={disabled}
+              value={effective.casualRewriteMinChars ?? 140}
+              onChange={(e) => {
+                onChangeRhythm({ casualRewriteMinChars: clampInt(e.target.value, 140, 60, 1000) })
+              }}
+            />
+          </label>
+        )}
 
         <label className={css.field} htmlFor="ob-judge-provider">
           <span className={css.label}>主动插话判断模型 Provider（可选）</span>
@@ -403,10 +505,12 @@ export function ChatRhythmPanel({
             id="ob-bot-ids"
             className={css.input}
             disabled={disabled || !(effective.botGuardEnabled ?? true)}
-            defaultValue={(effective.botAccountIds ?? []).join(', ')}
+            value={botIdsText}
             placeholder="例如：2854196310, 3889001234"
-            onBlur={(e) => {
-              onChangeRhythm({ botAccountIds: parseGroupIds(e.target.value) })
+            onChange={(e) => {
+              const raw = e.target.value
+              setBotIdsText(raw)
+              onChangeRhythm({ botAccountIds: parseGroupIds(raw) })
             }}
           />
         </label>

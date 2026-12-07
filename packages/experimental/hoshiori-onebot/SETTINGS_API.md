@@ -11,6 +11,9 @@
 | GET | `/api/hoshiori/onebot/config` | — | `ConfigView` |
 | POST | `/api/hoshiori/onebot/config` | `{ expectedRevision, config, token? }` | 保存后的 `ConfigView` |
 | GET | `/api/hoshiori/onebot/status` | — | `RuntimeStatus` |
+| GET | `/api/hoshiori/onebot/activity` | — | 最近 200 条合规 QQ 消息的处理状态、可用会话和实际模型线路。当前进程保留，正文继续由会话持有 |
+| GET / POST | `/api/hoshiori/onebot/chat-pause` | POST 使用 `{ chat, paused, expectedRevision }` | `{ revision, pausedChats }`。暂停影响自动回复 |
+| GET / POST | `/api/hoshiori/onebot/reminders` | POST 使用 `{ action: "create", chat, due, text }` 或 `{ action: "cancel", id }` | 给主人已绑定私聊的一次提醒。时间使用 Unix 毫秒，重启后按保存记录和 IM 回执继续 |
 | GET | `/api/hoshiori/onebot/friends` | — | `{ revision, allowUserIds, runtime }` |
 | POST | `/api/hoshiori/onebot/friends` | `{ expectedRevision, operation, userId }` | `{ revision, allowUserIds, runtime }` |
 | GET | `/api/hoshiori/onebot/profiles` | — | `{ profiles: [{ id, active, editable }] }` |
@@ -40,10 +43,11 @@
 | `agentBinding.provider` | DSH 已注册的 provider ID，或 `null` | `null` |
 | `agentBinding.model` | provider 通告的文本模型 ID，或 `null` | `null` |
 | `agentBinding.workingDirectory` | 宿主上存在的绝对目录，或 `null`。Windows 接受驱动器绝对路径 | `null` |
+| `hedging` | 可选对象，包含 `enabled`、5–120 的整数 `waitSeconds`、有序的 `backups` 数组。每项为 `{ provider, model }`，最多 12 个不同线路 | `{ enabled: false, waitSeconds: 20, backups: [] }` |
 
 写入时完整提交上述字段，未知键会被拒绝。启用 Adapter 需要 Self-ID、Token、preset、provider、model 和目录。禁用时可保存未完成的绑定，但给出的目录仍须有效。校验端点复用保存校验，无持久化写入，无端口探测。`GET /models` 省略 `provider` 时返回 provider 列表、`provider: null` 和 `models: []`。`acceptsText` 为 `false` 的模型不可选。`available` 为 `false` 的 preset 不可选。profiles 列出有 profile 清单的本机目录及当前 profile，仅 `editable: true` 的当前 profile 接受写入。切换 profile 由 DSH 启动配置处理。
 
-`POST /friends` 的 `operation` 是 `"add"` 或 `"remove"`，`userId` 必须为字符串。增删复用同一配置记录的 revision，重复添加或删除不存在的 ID 在记录已建立时保持 revision。名单一次生效到 Adapter 和 IM Host。群聊和群临时会话仍可被协议层识别，当前在 Agent Intake 前忽略。前端使用 `supportedSources` 禁用未实现的开关。
+`POST /friends` 的 `operation` 是 `"add"` 或 `"remove"`，`userId` 必须为字符串。增删复用同一配置记录的 revision，重复添加或删除不存在的 ID 在记录已建立时保持 revision。名单一次生效到 Adapter 和 IM Host。群聊通过群白名单进入独立会话。群临时会话在 Agent Intake 前忽略。前端使用 `supportedSources` 禁用未实现的开关。
 
 ## 请求与响应样例
 
@@ -61,7 +65,7 @@
 }
 ```
 
-`GET /config` 在首次启用配置成功保存、宿主尚未重新加载时返回以下形状。`POST /config` 返回同一形状。
+首次启用配置保存并监听成功后，`GET /config` 与 `POST /config` 返回以下数据。
 
 ```json
 {
@@ -74,23 +78,23 @@
     },
     "revision": 1,
     "authentication": { "mode": "bearer", "selfIdHeader": "X-Self-ID", "clientRole": "Universal", "token": { "configured": true, "source": "managed" } },
-    "supportedSources": { "privateMessage": true, "groupMessage": false, "groupTemporaryMessage": false },
+    "supportedSources": { "privateMessage": true, "groupMessage": true, "groupTemporaryMessage": false },
     "runtime": {
-      "state": "disabled",
-      "enabled": false,
-      "listening": false,
+      "state": "listening",
+      "enabled": true,
+      "listening": true,
       "connected": false,
       "selfId": null,
       "lastMessageAt": null,
       "recentError": null,
       "savedRevision": 1,
-      "appliedRevision": 0,
+      "appliedRevision": 1,
       "appliedConfig": {
-        "connection": { "enabled": false, "host": "127.0.0.1", "port": 6200, "websocketPath": "/hoshiori/onebot", "selfId": null },
-        "accessControl": { "allowUserIds": [], "privateMessageEnabled": true, "groupMessageEnabled": false, "groupTemporaryMessageEnabled": false },
-        "agentBinding": { "profile": "hoshiori-web", "preset": null, "provider": null, "model": null, "workingDirectory": null }
+        "connection": { "enabled": true, "host": "127.0.0.1", "port": 6200, "websocketPath": "/hoshiori/onebot", "selfId": "123456789" },
+        "accessControl": { "allowUserIds": ["987654321"], "privateMessageEnabled": true, "groupMessageEnabled": false, "groupTemporaryMessageEnabled": false },
+        "agentBinding": { "profile": "hoshiori-web", "preset": "hoshiori-qq", "provider": "deepseek", "model": "example-text-model", "workingDirectory": "E:/Hoshiori-QQ" }
       },
-      "restartRequired": true
+      "restartRequired": false
     }
   }
 }
@@ -127,9 +131,11 @@
 
 ## 保存和应用
 
+极速对冲设置热更新，已连接的 OneBot 保持连接。开启后，QQ 请求在等待期间收到文本、思考或工具内容就继续当前流。等待结束时，按顺序开启一条可用备用线路，或在备用列表为空时开启第二条主线路连接。首个有效内容决定唯一胜出流，取消其余尝试。相同线路连续两次出现超时、传输故障或 HTTP 5xx 后冷却五分钟，有健康备用线路时直接使用备用线路。已发出首个有效内容的流发生故障时，由现有模型请求恢复策略处理。
+
 - `revision` 从启动配置的 `0` 起步。第一次写入建立持久记录，之后有变化的写入递增。配置和 Token 校验值同属一个 DSH 凭据记录，使用凭据服务持锁并原子替换。保存返回新快照。遇到 `REVISION_CONFLICT` 时重新读取，再让用户核对改动。
-- 配置和名单的所有更改在该 profile 的 OneBot 插件重新加载或主进程重启时一起生效。包括禁用、名单撤销和 Token 轮换。应用前，已启动的监听沿用 `appliedConfig` 和已加载的凭据。需要立即撤销时由操作者安排重新加载。已获准并持久化的旧 IM 投递继续遵循 DSH 的恢复规则。
-- `restartRequired` 比较已保存设置与已加载设置。配置改回已加载值后可返回 `false`，此时两个 revision 仍可能不同。连接状态由 WebSocket 独立更新，前端可轮询 `GET /status`。
+- 模型、工作目录、好友与群组名单、读图和群聊节奏设置在保存后更新当前路由。监听地址、端口、路径、Token 和启停在当前进程重建或停止监听。SnowLuma 按其配置重连。名单撤销会重新检查排队消息的路由资格。已经交给 Agent 的投递沿用 DSH 的恢复规则。
+- `appliedRevision` 表示最近完整应用的版本。监听失败时可通过 `recentError` 查看原因，修正冲突后重新保存会再次应用。已挂载的监听按 QQ 账号归属，切换该账号时 `restartRequired` 为 `true`。前端可轮询 `GET /status` 跟踪连接状态。
 - 更改绑定配置保留已有 QQ Session ID。正常新消息会由 OneBot 路由把新绑定配置交给 IM Host。更换机器人 Self-ID 使用独立的会话键。已有 IM Source ID 应在迁移时保留。
 
 `RuntimeStatus.state` 采用以下枚举。

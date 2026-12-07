@@ -17,6 +17,7 @@
     { "path": "../ui-session" },
     { "path": "../store" },
     { "path": "../ui-settings/tsconfig.client.json" },
+    { "path": "../ui-settings-models" },
     { "path": "../locale/tsconfig.client.json" },
     { "path": "../connection/tsconfig.client.json" },
     { "path": "../ui-sidebar" },

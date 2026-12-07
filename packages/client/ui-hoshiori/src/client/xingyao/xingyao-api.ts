@@ -67,6 +67,11 @@ export type XingyaoSessionRouteScope =
   | 'qq_group'
   | 'session'
 
+export interface XingyaoSessionFallbackModel {
+  provider: string
+  model: string
+}
+
 export interface XingyaoSessionOverrideRule {
   id: string
   scope: XingyaoSessionRouteScope
@@ -76,6 +81,7 @@ export interface XingyaoSessionOverrideRule {
   personaId: string | null
   provider: string | null
   model: string | null
+  fallbackModels?: XingyaoSessionFallbackModel[]
   updatedAt: number
 }
 
@@ -88,6 +94,7 @@ export interface XingyaoSessionRouteSaveInput {
   personaId: string | null
   provider: string | null
   model: string | null
+  fallbackModels?: XingyaoSessionFallbackModel[]
 }
 
 export interface XingyaoSessionRoutesView {
@@ -278,16 +285,43 @@ export interface XingyaoApiClient {
   activatePersona?: (id: string) => Promise<XingyaoApiResult<XingyaoPersonaLibrary>>
   deletePersona?: (id: string) => Promise<XingyaoApiResult<XingyaoPersonaLibrary>>
   getSessionRoutes?: () => Promise<XingyaoApiResult<XingyaoSessionRoutesView>>
+  inspectSessionSettings?: (id: string) => Promise<XingyaoApiResult<XingyaoSessionSettingsPreview>>
   saveSessionRoute?: (rule: XingyaoSessionRouteSaveInput) => Promise<XingyaoApiResult<XingyaoSessionRoutesView>>
   deleteSessionRoute?: (id: string) => Promise<XingyaoApiResult<XingyaoSessionRoutesView>>
   getRuntimeLogs?: (query?: { level?: XingyaoLogLevel | 'all'; source?: string; q?: string; limit?: number; sinceId?: number }) => Promise<XingyaoApiResult<XingyaoRuntimeLogsView>>
   clearRuntimeLogs?: () => Promise<XingyaoApiResult<XingyaoRuntimeLogsView>>
   getTelemetry?: () => Promise<XingyaoApiResult<XingyaoTelemetryView>>
   clearTelemetry?: () => Promise<XingyaoApiResult<XingyaoTelemetryView>>
-  pingApis?: (targets: XingyaoApiPingTarget[]) => Promise<XingyaoApiResult<{ results: XingyaoApiPingResult[] }>>
+  getModuleUsage?: () => Promise<XingyaoApiResult<Record<string, { bytes: number; complete: boolean }>>>
+  getModuleLayout?: () => Promise<XingyaoApiResult<ModuleLayout>>
+  updateModuleLayout?: (layout: ModuleLayout) => Promise<XingyaoApiResult<ModuleLayout>>
+  pingApis?: (
+    targets: XingyaoApiPingTarget[],
+    options?: { timeoutMs?: number; signal?: AbortSignal },
+  ) => Promise<XingyaoApiResult<{ results: XingyaoApiPingResult[] }>>
 }
 
+/** Saved order and optional manual tile sizes. */
+export interface ModuleLayout {
+  order: ModuleId[]
+  sizes: Partial<Record<ModuleId, ModuleTileSize>>
+}
+
+/** Built-in modules shown on the Hoshiori board. */
+export type ModuleId = 'memory' | 'rag' | 'qq' | 'bridge' | 'memes' | 'search'
+/** Standard grid sizes before responsive reduction. */
+export type ModuleTileSize = 'small' | 'wide' | 'large'
+
 const BASE = '/api/hoshiori/xingyao'
+
+/** Resolved persona and model settings for one Session. */
+export interface XingyaoSessionSettingsPreview {
+  personaId: string
+  personaRule?: string
+  provider?: string
+  model?: string
+  modelRule?: string
+}
 
 async function requestJson<T>(
   fetchImpl: typeof fetch,
@@ -482,9 +516,14 @@ export function createXingyaoApiClient(
       method: 'POST',
       body: JSON.stringify({ action: 'clear' }),
     }),
-    pingApis: targets => requestJson<{ results: XingyaoApiPingResult[] }>(fetchImpl, '/api-ping', {
+    getModuleUsage: () => requestJson(fetchImpl, '/module-usage', { method: 'GET' }),
+    inspectSessionSettings: id => requestJson(fetchImpl, `/session-settings?session=${encodeURIComponent(id)}`, { method: 'GET' }),
+    getModuleLayout: () => requestJson(fetchImpl, '/module-layout', { method: 'GET' }),
+    updateModuleLayout: layout => requestJson(fetchImpl, '/module-layout', { method: 'POST', body: JSON.stringify(layout) }),
+    pingApis: (targets, options) => requestJson<{ results: XingyaoApiPingResult[] }>(fetchImpl, '/api-ping', {
       method: 'POST',
-      body: JSON.stringify({ targets }),
+      body: JSON.stringify({ targets, timeoutMs: options?.timeoutMs }),
+      signal: options?.signal ?? null,
     }),
   }
 }

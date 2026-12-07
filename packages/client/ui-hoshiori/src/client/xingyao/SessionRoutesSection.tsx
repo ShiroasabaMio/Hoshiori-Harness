@@ -56,6 +56,7 @@ export function SessionRoutesSection({
   const [personaId, setPersonaId] = useState('')
   const [provider, setProvider] = useState('')
   const [model, setModel] = useState('')
+  const [fallbackModels, setFallbackModels] = useState<Array<{ provider: string; model: string }>>([])
   const [formError, setFormError] = useState<string | null>(null)
 
   const [providers, setProviders] = useState<ProviderOption[]>([])
@@ -106,6 +107,7 @@ export function SessionRoutesSection({
     setPersonaId('')
     setProvider('')
     setModel('')
+    setFallbackModels([])
     setFormError(null)
   }
 
@@ -118,7 +120,49 @@ export function SessionRoutesSection({
     setPersonaId(rule.personaId ?? '')
     setProvider(rule.provider ?? '')
     setModel(rule.model ?? '')
+    setFallbackModels((rule.fallbackModels ?? []).map(item => ({ provider: item.provider, model: item.model })))
     setFormError(null)
+  }
+
+  const addFallbackModel = (): void => {
+    if (fallbackModels.length >= 8) return
+    const firstProvider = providers[0]?.id ?? provider
+    const firstModel = firstProvider ? (modelsByProvider[firstProvider]?.[0]?.id ?? '') : ''
+    setFallbackModels(prev => [...prev, { provider: firstProvider, model: firstModel }])
+  }
+
+  const updateFallbackModel = (index: number, patch: Partial<{ provider: string; model: string }>): void => {
+    setFallbackModels(prev => prev.map((item, i) => {
+      if (i !== index) return item
+      const nextProvider = patch.provider ?? item.provider
+      let nextModel = patch.model ?? item.model
+      if (patch.provider !== undefined && patch.model === undefined) {
+        const list = modelsByProvider[nextProvider]
+        nextModel = list && list.length > 0 ? (list[0]?.id ?? '') : ''
+        if (list === undefined && nextProvider.length > 0) {
+          void loadModelsFor(nextProvider)
+        }
+      }
+      return { provider: nextProvider, model: nextModel }
+    }))
+  }
+
+  const moveFallbackModel = (index: number, delta: -1 | 1): void => {
+    setFallbackModels((prev) => {
+      const target = index + delta
+      if (target < 0 || target >= prev.length) return prev
+      const copy = [...prev]
+      const current = copy[index]
+      const other = copy[target]
+      if (current === undefined || other === undefined) return prev
+      copy[index] = other
+      copy[target] = current
+      return copy
+    })
+  }
+
+  const removeFallbackModel = (index: number): void => {
+    setFallbackModels(prev => prev.filter((_, i) => i !== index))
   }
 
   const handleProviderChange = (nextProvider: string): void => {
@@ -152,8 +196,15 @@ export function SessionRoutesSection({
       setFormError('模型提供商和具体模型需要成对选择，或者都保持「跟随默认模型」。')
       return
     }
-    if (cleanPersona === null && cleanProvider === null) {
-      setFormError('请至少指定一项人格或模型覆盖，否则规则不会产生效果。')
+    const cleanFallbacks = fallbackModels
+      .map(item => ({ provider: item.provider.trim(), model: item.model.trim() }))
+      .filter(item => item.provider.length > 0 && item.model.length > 0)
+    if (fallbackModels.some(item => (item.provider.trim().length > 0) !== (item.model.trim().length > 0))) {
+      setFormError('每条备用模型都需要同时填写服务商和模型 ID，或者先移除未填完的条目。')
+      return
+    }
+    if (cleanPersona === null && cleanProvider === null && cleanFallbacks.length === 0) {
+      setFormError('请至少指定一项人格、主模型或备用模型覆盖，否则规则不会产生效果。')
       return
     }
     setFormError(null)
@@ -166,6 +217,7 @@ export function SessionRoutesSection({
       personaId: cleanPersona,
       provider: cleanProvider,
       model: cleanModel,
+      fallbackModels: cleanFallbacks,
     })
     if (ok) resetForm()
   }
@@ -263,6 +315,7 @@ export function SessionRoutesSection({
                           personaId: rule.personaId,
                           provider: rule.provider,
                           model: rule.model,
+                          fallbackModels: rule.fallbackModels ?? [],
                         })
                       }}
                     >
@@ -458,13 +511,135 @@ export function SessionRoutesSection({
           </label>
         </div>
 
+        <div className={channelCss.field} style={{ marginTop: '12px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span className={channelCss.label}>备用模型列表（按优先级排序，可选）</span>
+            <button
+              type="button"
+              className={channelCss.button}
+              disabled={saving || fallbackModels.length >= 8}
+              onClick={addFallbackModel}
+            >
+              + 添加备用模型
+            </button>
+          </div>
+          <span className={channelCss.fieldHint}>
+            主模型超时或故障时按顺序自动对冲/切换，支持用 ↑ / ↓ 调整优先级。
+          </span>
+          {fallbackModels.length > 0 && (
+            <div style={{ display: 'grid', gap: '8px', marginTop: '8px' }}>
+              {fallbackModels.map((entry, index) => {
+                const entryModels = entry.provider.length > 0 ? (modelsByProvider[entry.provider] ?? []) : []
+                return (
+                  <div
+                    key={`fb-${String(index)}`}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'auto minmax(140px, 1fr) minmax(160px, 1fr) auto',
+                      gap: '8px',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span className={channelCss.fieldHint}>#{index + 1}</span>
+                    {providers.length > 0
+                      ? (
+                        <select
+                          className={channelCss.select}
+                          disabled={saving}
+                          aria-label={`备用模型 ${index + 1} 提供商`}
+                          value={entry.provider}
+                          onChange={(e) => { updateFallbackModel(index, { provider: e.target.value }) }}
+                        >
+                          <option value="">选择提供商</option>
+                          {providers.map(item => (
+                            <option key={item.id} value={item.id}>{item.name || item.id}</option>
+                          ))}
+                          {entry.provider.length > 0 && !providers.some(item => item.id === entry.provider) && (
+                            <option value={entry.provider}>{entry.provider}</option>
+                          )}
+                        </select>
+                      )
+                      : (
+                        <input
+                          className={channelCss.input}
+                          disabled={saving}
+                          value={entry.provider}
+                          placeholder="服务商 ID"
+                          onChange={(e) => { updateFallbackModel(index, { provider: e.target.value }) }}
+                        />
+                      )}
+                    {entryModels.length > 0
+                      ? (
+                        <select
+                          className={channelCss.select}
+                          disabled={saving}
+                          aria-label={`备用模型 ${index + 1} ID`}
+                          value={entry.model}
+                          onChange={(e) => { updateFallbackModel(index, { model: e.target.value }) }}
+                        >
+                          {entryModels.map(item => (
+                            <option key={item.id} value={item.id}>{item.name || item.id}</option>
+                          ))}
+                          {entry.model.length > 0 && !entryModels.some(item => item.id === entry.model) && (
+                            <option value={entry.model}>{entry.model}</option>
+                          )}
+                        </select>
+                      )
+                      : (
+                        <input
+                          className={channelCss.input}
+                          disabled={saving}
+                          value={entry.model}
+                          placeholder="模型 ID"
+                          onChange={(e) => { updateFallbackModel(index, { model: e.target.value }) }}
+                        />
+                      )}
+                    <div style={{ display: 'flex', gap: '4px' }}>
+                      <button
+                        type="button"
+                        className={channelCss.button}
+                        disabled={saving || index === 0}
+                        title="上移优先级"
+                        onClick={() => { moveFallbackModel(index, -1) }}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className={channelCss.button}
+                        disabled={saving || index === fallbackModels.length - 1}
+                        title="下移优先级"
+                        onClick={() => { moveFallbackModel(index, 1) }}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className={channelCss.button}
+                        disabled={saving}
+                        title="删除备用模型"
+                        onClick={() => { removeFallbackModel(index) }}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
         <div className={channelCss.saveBar}>
-          <Switch
-            checked={enabled}
-            disabled={saving}
-            label="启用此分会话规则"
-            onChange={(checked) => { setEnabled(checked) }}
-          />
+          <div className={channelCss.badgeRow}>
+            <span className={channelCss.fieldHint}>启用此分会话规则</span>
+            <Switch
+              checked={enabled}
+              disabled={saving}
+              label="启用此分会话规则"
+              onChange={(checked) => { setEnabled(checked) }}
+            />
+          </div>
           <div className={channelCss.saveActions}>
             <button
               type="button"

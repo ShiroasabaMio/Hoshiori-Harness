@@ -133,7 +133,7 @@ export function IdentityEditorPanel({
     document.getElementById(`persona-sec-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const handleSubmit = async (): Promise<void> => {
+  const handleSubmit = async (): Promise<boolean> => {
     const trimmed: XingyaoIdentityInput = {
       name: draft.name.trim(),
       personality: draft.personality.trim(),
@@ -143,7 +143,7 @@ export function IdentityEditorPanel({
     }
     if (trimmed.name.length === 0 || trimmed.name.length > 128) {
       setLocalError('主体名称不能为空，且不超过 128 字符。')
-      return
+      return false
     }
     const fields: Array<[keyof Omit<XingyaoIdentityInput, 'name'>, string]> = [
       ['personality', '性格特质'],
@@ -154,12 +154,12 @@ export function IdentityEditorPanel({
     for (const [key, label] of fields) {
       if (trimmed[key].length === 0 || trimmed[key].length > 4096) {
         setLocalError(`${label}不能为空，且不超过 4096 字符。`)
-        return
+        return false
       }
     }
     if (systemPrompt.length > 16_384) {
       setLocalError('系统提示词不能超过 16,384 字符。')
-      return
+      return false
     }
     setLocalError(null)
     if (onSavePersona !== undefined && personaLibrary !== undefined && personaLibrary !== null) {
@@ -171,9 +171,10 @@ export function IdentityEditorPanel({
         systemPrompt,
         identity: trimmed,
       })
-      return
+      return true
     }
     await onSave(trimmed)
+    return true
   }
 
   const activePreset = personaLibrary?.presets.find(p => p.id === personaLibrary.activePresetId)
@@ -570,7 +571,9 @@ export function IdentityEditorPanel({
                   className={channelCss.buttonPrimary}
                   disabled={saving}
                   onClick={() => {
-                    void handleSubmit().then(() => { setPromptModalOpen(false) })
+                    void handleSubmit().then((ok) => {
+                      if (ok) setPromptModalOpen(false)
+                    }).catch(() => {})
                   }}
                 >
                   {saving ? '保存中…' : '保存并关闭'}

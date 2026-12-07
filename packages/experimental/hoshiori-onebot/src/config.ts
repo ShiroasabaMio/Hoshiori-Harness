@@ -23,6 +23,12 @@ export const Config = z.object({
   cwd: z.string().default(''),
   provider: z.string().default(''),
   model: z.string().default(''),
+  pausedChats: z.array(z.string()).default([]),
+  hedging: z.object({
+    enabled: z.boolean().default(false),
+    waitSeconds: z.number().step(1).min(5).max(120).default(20),
+    backups: z.array(z.object({ provider: z.string().required(), model: z.string().required() })).default([]),
+  }).default({}),
   rpcTimeoutMs: z.natural().default(10_000),
   turnTimeoutMs: z.natural().default(300_000),
   rhythm: z.object({
@@ -42,6 +48,9 @@ export const Config = z.object({
     botAccountIds: z.array(z.string()).default([]),
     groupJudgeProvider: z.string().default(''),
     groupJudgeModel: z.string().default(''),
+    groupActiveReplyProbability: z.number().step(1).min(0).max(100).default(100),
+    casualRewriteEnabled: z.boolean().default(false),
+    casualRewriteMinChars: z.number().step(1).min(60).max(1000).default(140),
   }).default({}),
 })
 export type OneBotConfig = ReturnType<typeof Config>

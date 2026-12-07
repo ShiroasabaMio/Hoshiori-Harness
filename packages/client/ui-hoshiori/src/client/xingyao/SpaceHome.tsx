@@ -25,6 +25,7 @@ export type HomeProps = PropsLocale<'hoshiori'> & PropsRenderSlots<'hoshiori.ope
   readonly onToggleChannel?: ((enabled: boolean) => void) | undefined
   readonly scheduleAvailable: boolean
   readonly selectTab: (tab: XingyaoTabId, memorySubTab?: MemorySubTabId) => void
+  readonly openControlCenter?: ((page?: import('../settings/control-center-types.ts').ControlCenterPageId) => void) | undefined
   readonly returnToChat: () => void
   readonly openSchedules: () => void
 }
@@ -209,7 +210,7 @@ function HomeInlineNotice({
 export function LivingHome({
   t, desktop, core, coreError, loading, name, sessionTitle, memoryExcerpt,
   channel, channelEnabled, channelToggling, channelRestartRequired, channelRecentError,
-  onToggleChannel, scheduleAvailable, selectTab, returnToChat, openSchedules,
+  onToggleChannel, scheduleAvailable, selectTab, openControlCenter, returnToChat, openSchedules,
 }: HomeProps) {
   const statusTone = coreError ? 'error' : core && !loading ? 'connected' : 'waiting'
   const statusLabel = t(coreError ? 'space.unavailable' : core && !loading ? 'space.online' : 'space.loading')
@@ -308,20 +309,22 @@ export function LivingHome({
               <button type="button" className={css.homeRailLink} onClick={() => { selectTab('identity') }}>
                 {t('space.identity')}
               </button>
+              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('memory', 'vault') }}>
+                {t('space.memory')}
+              </button>
               <button type="button" className={css.homeRailLink} onClick={() => { selectTab('relations') }}>
                 {t('space.relations')}
-              </button>
-              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('memes') }}>
-                {t('space.memes')}
               </button>
               {scheduleAvailable && (
                 <button type="button" className={css.homeRailLink} onClick={openSchedules}>
                   {t('space.schedules')}
                 </button>
               )}
-              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('modules') }}>
-                {t('space.modules')}
-              </button>
+              {openControlCenter !== undefined && (
+                <button type="button" className={css.homeRailLink} onClick={() => { openControlCenter('home') }}>
+                  {t('settings.nav')}
+                </button>
+              )}
             </nav>
           )}
         </div>
@@ -343,7 +346,7 @@ export function LivingHome({
 export function OperationsHome({
   t, desktop, core, coreError, loading, name, channel, channelEnabled, channelToggling,
   channelRestartRequired, channelRecentError, onToggleChannel,
-  sessionTitle, scheduleAvailable, selectTab, returnToChat, openSchedules, renderSlot,
+  sessionTitle, scheduleAvailable, selectTab, openControlCenter, returnToChat, openSchedules, renderSlot,
 }: HomeProps) {
   const available = !loading && !coreError ? core : null
   const statusTone = coreError ? 'error' : available ? 'connected' : 'waiting'
@@ -451,9 +454,11 @@ export function OperationsHome({
               <button type="button" className={css.homeRailLink} onClick={() => { selectTab('relations') }}>
                 {t('space.relations')}
               </button>
-              <button type="button" className={css.homeRailLink} onClick={() => { selectTab('modules') }}>
-                {t('space.modules')}
-              </button>
+              {openControlCenter !== undefined && (
+                <button type="button" className={css.homeRailLink} onClick={() => { openControlCenter('home') }}>
+                  {t('settings.nav')}
+                </button>
+              )}
             </nav>
           )}
         </div>

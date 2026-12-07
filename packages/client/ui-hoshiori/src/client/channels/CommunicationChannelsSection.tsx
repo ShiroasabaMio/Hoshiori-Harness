@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { IconGlobeOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconChevronDownOutlineRegular, IconGlobeOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   createOneBotApiClient,
+  DEFAULT_ONEBOT_HEDGING,
   DEFAULT_ONEBOT_RHYTHM,
   validateOneBotDraft,
   type ConfigView,
@@ -25,6 +26,7 @@ import { ConnectionStatusPanel } from './ConnectionStatusPanel.tsx'
 import { ConnectionSettingsPanel } from './ConnectionSettingsPanel.tsx'
 import { AccessControlPanel } from './AccessControlPanel.tsx'
 import { AgentBindingPanel } from './AgentBindingPanel.tsx'
+import { HedgeSettings } from './HedgeSettings.tsx'
 import { ProtocolBridgePanel } from './ProtocolBridgePanel.tsx'
 import { SnowLumaPanel } from './SnowLumaPanel.tsx'
 import css from './CommunicationChannels.module.css'
@@ -42,11 +44,39 @@ const CHANNEL_NAV_ITEMS: readonly { id: ChannelSectionId; label: string }[] = [
   { id: 'snowluma', label: '协议端管理' },
 ]
 
+type ConfigSectionId = Exclude<ChannelSectionId, 'overview'>
+const CONFIG_SECTIONS: readonly ConfigSectionId[] = ['connection', 'access', 'rhythm', 'binding', 'snowluma']
+const FIELD_SECTIONS: Readonly<Record<string, ConfigSectionId>> = {
+  connection: 'connection', token: 'connection', accessControl: 'access',
+  rhythm: 'rhythm', agentBinding: 'binding', hedging: 'binding',
+}
+
+function ChannelFold({ id, open, onToggle, children }: {
+  id: ConfigSectionId
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  const contentId = useId()
+  return (
+    <div id={`ch-sec-${id}`} className={clsx(css.anchorTarget, css.channelFold)}>
+      <button className={css.channelFoldButton} type="button" aria-expanded={open}
+        aria-controls={contentId} onClick={onToggle}>
+        {CHANNEL_NAV_ITEMS.find(item => item.id === id)?.label}
+        <IconChevronDownOutlineRegular size={16} />
+      </button>
+      <div id={contentId} className={css.channelFoldBody} hidden={!open}>{children}</div>
+    </div>
+  )
+}
+
 export interface CommunicationChannelsInjected {
   /** Optional custom API client for testing or host injection. */
   api?: OneBotApiClient | undefined
   /** Use the enclosing workspace's title and introductory copy. */
   embedded?: boolean | undefined
+  /** Section to show on entry from the Hoshiori workspace. */
+  initialSection?: ChannelSectionId
   /** Optional status poll interval override (0 disables background polling). */
   pollIntervalMs?: number | undefined
 }
@@ -70,6 +100,10 @@ function cloneConfig(config: OneBotConfig): OneBotConfig {
         : { allowGroupIds: [...config.accessControl.allowGroupIds] }),
     },
     agentBinding: { ...config.agentBinding },
+    ...(config.pausedChats === undefined ? {} : { pausedChats: [...config.pausedChats] }),
+    ...(config.hedging === undefined
+      ? {}
+      : { hedging: { ...config.hedging, backups: config.hedging.backups.map(route => ({ ...route })) } }),
     ...(config.rhythm === undefined
       ? {}
       : {
@@ -91,7 +125,9 @@ function cloneConfig(config: OneBotConfig): OneBotConfig {
  */
 export function CommunicationChannelsSection({
   api: injectedApi,
+  t,
   embedded = false,
+  initialSection = 'overview',
   pollIntervalMs = STATUS_POLL_INTERVAL_MS,
 }: CommunicationChannelsSectionProps) {
   const api = useMemo(() => injectedApi ?? createOneBotApiClient(), [injectedApi])
@@ -101,8 +137,38 @@ export function CommunicationChannelsSection({
   const [view, setView] = useState<ConfigView | null>(null)
   const [draft, setDraft] = useState<OneBotConfig | null>(null)
   const [tokenInput, setTokenInput] = useState('')
-  const [expanded, setExpanded] = useState(true)
-  const [activeSection, setActiveSection] = useState<ChannelSectionId>('overview')
+  const [openSections, setOpenSections] = useState<ReadonlySet<ConfigSectionId>>(() =>
+    new Set(initialSection === 'overview' ? [] : [initialSection]))
+  const expanded = openSections.size > 0
+  const [activeSection, setActiveSection] = useState<ChannelSectionId>(initialSection)
+  const anchorRequest = useRef<ChannelSectionId | undefined>(initialSection === 'overview' ? undefined : initialSection)
+  const toggleSection = (id: ConfigSectionId): void => {
+    setOpenSections((previous) => {
+      const next = new Set(previous)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  const navigateSection = (id: ChannelSectionId): void => {
+    setActiveSection(id)
+    if (id === 'overview' || openSections.has(id)) {
+      document.getElementById(`ch-sec-${id}`)?.scrollIntoView?.({ block: 'start' })
+      return
+    }
+    anchorRequest.current = id
+    setOpenSections(previous => new Set([...previous, id]))
+  }
+  const showField = (field: string): void => {
+    const section = FIELD_SECTIONS[field.split('.')[0] ?? '']
+    if (section !== undefined) navigateSection(section)
+  }
+  useEffect(() => {
+    const id = anchorRequest.current
+    if (loading || id === undefined) return
+    anchorRequest.current = undefined
+    document.getElementById(`ch-sec-${id}`)?.scrollIntoView?.({ block: 'start' })
+  }, [activeSection, loading, openSections])
 
   const [profiles, setProfiles] = useState<ProfileOption[]>([])
   const [presets, setPresets] = useState<PresetOption[]>([])
@@ -381,6 +447,7 @@ export function CommunicationChannelsSection({
       }
       setFieldErrors(nextErrors)
       setFeedback({ kind: 'error', message: issues[0]?.message ?? '' })
+      if (issues[0] !== undefined) showField(issues[0].field)
       return
     }
 
@@ -399,13 +466,16 @@ export function CommunicationChannelsSection({
     if (res.ok) {
       setView(res.data)
       setDraft(cloneConfig(res.data.config))
-      // Security: always clear write-only token input immediately after save.
       setTokenInput('')
+      const runtime = res.data.runtime
+      const applied = runtime.appliedRevision === res.data.revision
       setFeedback({
-        kind: 'success',
-        message: res.data.runtime.restartRequired
-          ? `配置已保存（版本 ${res.data.revision}）。请重载 OneBot 插件或重启 DSH 使变更生效。`
-          : `配置已保存（版本 ${res.data.revision}）。`,
+        kind: applied || runtime.restartRequired ? 'success' : 'error',
+        message: runtime.restartRequired
+          ? 'QQ 账号已保存。重启 Hoshiori 后切换账号。'
+          : applied
+            ? `配置已保存并生效（版本 ${res.data.revision}）。`
+            : '配置已保存，应用失败。请检查运行状态后重新保存。',
       })
       void loadSnowLuma()
       return
@@ -421,6 +491,7 @@ export function CommunicationChannelsSection({
 
     if (res.error.field !== null) {
       setFieldErrors({ [res.error.field]: res.error.message })
+      showField(res.error.field)
     }
     setFeedback({ kind: 'error', message: `${res.error.message}（${res.error.code}）` })
   }
@@ -446,7 +517,7 @@ export function CommunicationChannelsSection({
             通过可视化界面管理 Hoshiori 外部通信渠道，无需手动编辑 YAML 或查找端口。
           </p>
         </div>}
-        <div className={css.headerActions}>
+        {(!embedded || view === null) && <div className={css.headerActions}>
           <button
             type="button"
             className={css.buttonSecondary}
@@ -456,7 +527,7 @@ export function CommunicationChannelsSection({
             <IconRefreshOutlineRegular size={14} />
             <span>重新加载</span>
           </button>
-        </div>
+        </div>}
       </div>
 
       {loading && (
@@ -501,135 +572,158 @@ export function CommunicationChannelsSection({
           )}
 
           <div className={css.workbenchMain}>
-            <nav className={css.topTocBar} aria-label="QQ 频道设置目录">
-              {CHANNEL_NAV_ITEMS.map(item => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={clsx(
-                    css.topTocBtn,
-                    activeSection === item.id && css.topTocBtnActive,
-                  )}
-                  onClick={() => {
-                    setActiveSection(item.id)
-                    document.getElementById(`ch-sec-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </nav>
+            <div className={css.topTocBar}>
+              <nav className={css.channelDirectory} aria-label="QQ 频道设置目录">
+                {CHANNEL_NAV_ITEMS.map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={clsx(
+                      css.topTocBtn,
+                      activeSection === item.id && css.topTocBtnActive,
+                    )}
+                    aria-current={activeSection === item.id ? 'location' : undefined}
+                    onClick={() => { navigateSection(item.id) }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </nav>
+              <div className={css.channelFoldActions}>
+                {embedded && <button type="button" className={css.buttonSecondary} disabled={loading}
+                  onClick={() => { void loadAll() }} aria-label={t('space.qqRefresh')} title={t('space.qqRefresh')}>
+                  <IconRefreshOutlineRegular size={14} />
+                </button>}
+                <button type="button" className={css.buttonSecondary} disabled={openSections.size === CONFIG_SECTIONS.length}
+                  onClick={() => { setOpenSections(new Set(CONFIG_SECTIONS)) }}>{t('space.expandAll')}</button>
+                <button type="button" className={css.buttonSecondary} disabled={!expanded}
+                  onClick={() => { setOpenSections(new Set()) }}>{t('space.collapseAll')}</button>
+              </div>
+            </div>
 
             <div id="ch-sec-overview" className={clsx(css.workbenchMain, css.anchorTarget)}>
               <ChannelOverview
                 config={draft}
                 runtime={view.runtime}
-                expanded={expanded}
                 refreshing={refreshingStatus}
                 busy={saving}
                 onToggleEnabled={(enabled) => { updateConnection({ enabled }) }}
-                onToggleExpanded={() => { setExpanded(prev => !prev) }}
                 onRefreshStatus={() => { void refreshStatus() }}
               />
-              <ConnectionStatusPanel
-                runtime={view.runtime}
-                refreshing={refreshingStatus}
-                onRefresh={() => { void refreshStatus() }}
-              />
+              <details className={css.qqDisclosure}>
+                <summary>{t('space.qqConnectionDetails')}</summary>
+                <div className={css.qqDisclosureBody}>
+                  <ConnectionStatusPanel
+                    runtime={view.runtime}
+                    refreshing={refreshingStatus}
+                    onRefresh={() => { void refreshStatus() }}
+                  />
+                </div>
+              </details>
             </div>
 
-            {expanded && (
-              <>
-                <div id="ch-sec-connection" className={css.anchorTarget}>
-                  <ConnectionSettingsPanel
-                    connection={draft.connection}
-                    authentication={view.authentication}
-                    tokenInput={tokenInput}
-                    fieldErrors={fieldErrors}
-                    disabled={saving}
-                    onChangeConnection={updateConnection}
-                    onChangeTokenInput={(val) => {
-                      setTokenInput(val)
-                      clearFieldError('token')
-                      setFeedback(null)
-                    }}
-                  />
-                </div>
+            <ChannelFold id="connection" open={openSections.has('connection')} onToggle={() => { toggleSection('connection') }}>
+              <ConnectionSettingsPanel
+                connection={draft.connection}
+                authentication={view.authentication}
+                tokenInput={tokenInput}
+                fieldErrors={fieldErrors}
+                disabled={saving}
+                onChangeConnection={updateConnection}
+                onChangeTokenInput={(val) => {
+                  setTokenInput(val)
+                  clearFieldError('token')
+                  setFeedback(null)
+                }}
+              />
+            </ChannelFold>
 
-                <div id="ch-sec-access" className={css.anchorTarget}>
-                  <AccessControlPanel
-                    accessControl={draft.accessControl}
-                    supportedSources={view.supportedSources}
-                    mutatingFriend={mutatingFriend}
-                    disabled={saving}
-                    onAddFriend={handleAddFriend}
-                    onRemoveFriend={handleRemoveFriend}
-                    onChangeAccessControl={updateAccessControl}
-                  />
-                </div>
+            <ChannelFold id="access" open={openSections.has('access')} onToggle={() => { toggleSection('access') }}>
+              <AccessControlPanel
+                accessControl={draft.accessControl}
+                supportedSources={view.supportedSources}
+                mutatingFriend={mutatingFriend}
+                disabled={saving}
+                onAddFriend={handleAddFriend}
+                onRemoveFriend={handleRemoveFriend}
+                onChangeAccessControl={updateAccessControl}
+              />
+            </ChannelFold>
 
-                <div id="ch-sec-rhythm" className={css.anchorTarget}>
-                  <ChatRhythmPanel
-                    rhythm={draft.rhythm}
-                    accessControl={draft.accessControl}
-                    providers={providers}
-                    api={api}
-                    disabled={saving}
-                    onChangeRhythm={updateRhythm}
-                    onChangeAccessControl={updateAccessControl}
-                  />
-                </div>
+            <ChannelFold id="rhythm" open={openSections.has('rhythm')} onToggle={() => { toggleSection('rhythm') }}>
+              <ChatRhythmPanel
+                rhythm={draft.rhythm}
+                accessControl={draft.accessControl}
+                providers={providers}
+                api={api}
+                disabled={saving}
+                onChangeRhythm={updateRhythm}
+                onChangeAccessControl={updateAccessControl}
+              />
+            </ChannelFold>
 
-                <div id="ch-sec-binding" className={css.anchorTarget}>
-                  <AgentBindingPanel
-                    binding={draft.agentBinding}
-                    profiles={profiles}
-                    presets={presets}
-                    providers={providers}
-                    models={models}
-                    loadingModels={loadingModels}
-                    checkingDir={checkingDir}
-                    dirCheckResult={dirCheckResult}
-                    fieldErrors={fieldErrors}
-                    disabled={saving}
-                    onChangeBinding={updateBinding}
-                    onSelectProvider={handleSelectProvider}
-                    onCheckWorkingDirectory={() => { void handleCheckWorkingDirectory() }}
-                  />
-                </div>
+            <ChannelFold id="binding" open={openSections.has('binding')} onToggle={() => { toggleSection('binding') }}>
+              <AgentBindingPanel
+                binding={draft.agentBinding}
+                profiles={profiles}
+                presets={presets}
+                providers={providers}
+                models={models}
+                loadingModels={loadingModels}
+                checkingDir={checkingDir}
+                dirCheckResult={dirCheckResult}
+                fieldErrors={fieldErrors}
+                disabled={saving}
+                onChangeBinding={updateBinding}
+                onSelectProvider={handleSelectProvider}
+                onCheckWorkingDirectory={() => { void handleCheckWorkingDirectory() }}
+              />
+              <HedgeSettings
+                t={t}
+                api={api}
+                value={draft.hedging ?? DEFAULT_ONEBOT_HEDGING}
+                providers={providers}
+                error={fieldErrors['hedging.backups'] ?? fieldErrors['hedging.waitSeconds']}
+                disabled={saving}
+                onChange={(hedging) => {
+                  setDraft(current => current === null ? current : { ...current, hedging })
+                  clearFieldError('hedging.backups')
+                  clearFieldError('hedging.waitSeconds')
+                  setFeedback(null)
+                }}
+              />
+            </ChannelFold>
 
-                <div className={css.saveBar}>
-                  <span className={css.saveStatusText}>
-                    {isDirty
-                      ? `有未保存的更改（当前版本 r${view.revision}）`
-                      : `配置已同步（版本 r${view.revision}）`}
-                  </span>
-                  <div className={css.saveActions}>
-                    <button
-                      type="button"
-                      className={css.buttonSecondary}
-                      disabled={!isDirty || saving}
-                      onClick={handleResetDraft}
-                    >
-                      放弃更改
-                    </button>
-                    <button
-                      type="button"
-                      className={css.buttonPrimary}
-                      disabled={!isDirty || saving}
-                      onClick={() => { void handleSave() }}
-                    >
-                      {saving ? '保存中…' : '保存配置'}
-                    </button>
-                  </div>
-                </div>
+            <div className={css.saveBar}>
+              <span className={css.saveStatusText}>
+                {isDirty
+                  ? `有未保存的更改（当前版本 r${view.revision}）`
+                  : `配置已同步（版本 r${view.revision}）`}
+              </span>
+              <div className={css.saveActions}>
+                <button
+                  type="button"
+                  className={css.buttonSecondary}
+                  disabled={!isDirty || saving}
+                  onClick={handleResetDraft}
+                >
+                  放弃更改
+                </button>
+                <button
+                  type="button"
+                  className={css.buttonPrimary}
+                  disabled={(!isDirty && (view.runtime.appliedRevision === view.revision || view.runtime.restartRequired)) || saving}
+                  onClick={() => { void handleSave() }}
+                >
+                  {saving ? '保存中…' : '保存配置'}
+                </button>
+              </div>
+            </div>
 
-                <div id="ch-sec-snowluma" className={css.anchorTarget}>
-                  <ProtocolBridgePanel />
-                  <SnowLumaPanel snippet={snowLuma} loading={loadingSnowLuma} />
-                </div>
-              </>
-            )}
+            <ChannelFold id="snowluma" open={openSections.has('snowluma')} onToggle={() => { toggleSection('snowluma') }}>
+              <ProtocolBridgePanel />
+              <SnowLumaPanel snippet={snowLuma} loading={loadingSnowLuma} />
+            </ChannelFold>
           </div>
         </>
       )}

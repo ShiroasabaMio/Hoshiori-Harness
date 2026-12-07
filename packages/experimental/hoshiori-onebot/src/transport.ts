@@ -28,8 +28,9 @@ export class ReverseWebSocket {
   private server: WebSocketServer | undefined
   private heartbeat: ReturnType<typeof setInterval> | undefined
   private readonly pending = new Map<string, Request>()
-  private readonly events: { connection: Connection; event: Record<string, unknown> }[] = []
-  private drain: Promise<void> | undefined
+  private readonly chatQueues = new Map<string, { connection: Connection; event: Record<string, unknown> }[]>()
+  private readonly drainTasks = new Map<string, Promise<void>>()
+  private queuedCount = 0
 
   constructor(
     private readonly options: Options,
@@ -87,12 +88,13 @@ export class ReverseWebSocket {
     this.server = undefined
     const connection = this.current
     if (connection) this.disconnect(connection)
-    this.events.length = 0
+    this.chatQueues.clear()
+    this.queuedCount = 0
     if (server) {
       for (const socket of server.clients) socket.terminate()
       await new Promise<void>(resolve => server.close(() => resolve()))
     }
-    await this.drain
+    await Promise.allSettled([...this.drainTasks.values()])
   }
 
   /** One non-retriable publication attempt. Exceptions after write are delivery-uncertain. */
@@ -175,14 +177,28 @@ export class ReverseWebSocket {
       }
       if (frame.post_type !== 'message' || accountId(frame.self_id) !== this.options.selfId) return
       this.lastMessageAt = Date.now()
-      if (this.events.length >= MAX_QUEUED_EVENTS) {
+      if (this.queuedCount >= MAX_QUEUED_EVENTS) {
         this.warn('OneBot receive queue overflow. Reconnecting client.')
         socket.close(1013)
         this.disconnect(connection)
         return
       }
-      this.events.push({ connection, event: frame })
-      this.drain ??= this.receive()
+      const chatKey = frame.message_type === 'group' && frame.group_id !== undefined
+        ? `group:${String(frame.group_id)}`
+        : frame.user_id !== undefined
+          ? `private:${String(frame.user_id)}`
+          : 'default'
+      let queue = this.chatQueues.get(chatKey)
+      if (queue === undefined) {
+        queue = []
+        this.chatQueues.set(chatKey, queue)
+      }
+      queue.push({ connection, event: frame })
+      this.queuedCount += 1
+      if (!this.drainTasks.has(chatKey)) {
+        const task = this.drainChat(chatKey)
+        this.drainTasks.set(chatKey, task)
+      }
     })
     this.onOnline(true)
   }
@@ -190,18 +206,26 @@ export class ReverseWebSocket {
   private disconnect(connection: Connection): void {
     if (this.current !== connection) return
     this.current = undefined
-    this.events.length = 0
+    this.chatQueues.clear()
+    this.queuedCount = 0
     for (const [id, request] of this.pending) {
       if (request.connection === connection) this.fail(id, 'OneBot disconnected before API acknowledgement.')
     }
     this.onOnline(false)
   }
 
-  private async receive(): Promise<void> {
-    // Yield so the assigned promise also represents a synchronous failure in onEvent.
+  private async drainChat(chatKey: string): Promise<void> {
+    // Yield so inbound frame handling stays non-blocking across independent chats.
     await Promise.resolve()
     try {
-      for (let item = this.events.shift(); item !== undefined; item = this.events.shift()) {
+      while (true) {
+        const queue = this.chatQueues.get(chatKey)
+        const item = queue?.shift()
+        if (item === undefined) {
+          this.chatQueues.delete(chatKey)
+          break
+        }
+        this.queuedCount = Math.max(0, this.queuedCount - 1)
         if (item.connection !== this.current) continue
         try { await this.onEvent(item.event) } catch (error) {
           const detail = error instanceof Error ? error.message : String(error)
@@ -209,7 +233,11 @@ export class ReverseWebSocket {
         }
       }
     } finally {
-      this.drain = undefined
+      this.drainTasks.delete(chatKey)
+      const remaining = this.chatQueues.get(chatKey)
+      if (remaining !== undefined && remaining.length > 0 && this.current !== undefined) {
+        this.drainTasks.set(chatKey, this.drainChat(chatKey))
+      }
     }
   }
 }

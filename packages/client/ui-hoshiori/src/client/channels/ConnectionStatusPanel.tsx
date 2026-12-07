@@ -43,7 +43,7 @@ export function ConnectionStatusPanel({ runtime, refreshing, onRefresh }: Connec
         <div className={clsx(css.banner, css.bannerWarn)} role="status">
           <span>
             已保存配置（版本 {runtime.savedRevision ?? '—'}）与当前已加载配置（版本 {runtime.appliedRevision ?? '未加载'}）不一致。
-            启停、白名单撤销与 Token 轮换将在插件重载或重启 DSH 后生效。
+            重启 Hoshiori 后切换 QQ 账号。
           </span>
         </div>
       )}

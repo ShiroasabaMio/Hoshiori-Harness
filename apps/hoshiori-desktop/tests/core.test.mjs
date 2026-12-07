@@ -89,3 +89,60 @@ test('Core refuses to boot outside the private loopback range', { timeout: 10_00
   assert.deepEqual(await exited, [1, null])
   assert.deepEqual(await readdir(home), [])
 })
+
+test('Core recognizes offline backup maintenance before opening stdin', { timeout: 10_000 }, async () => {
+  const child = spawn(coreExe ?? process.execPath, [
+    ...(coreExe ? [] : [entry]), '--profile-backup', 'restore', 'unused-home', 'unused-archive',
+  ], {
+    env: { ...process.env, HOSHIORI_BACKUP_PASSPHRASE: '', NODE_OPTIONS: '', NODE_PATH: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const errors = []
+  child.stderr.setEncoding('utf8').on('data', part => errors.push(part))
+  child.stdout.resume()
+  assert.deepEqual(await once(child, 'close'), [1, null])
+  assert.match(errors.join(''), /A backup passphrase is required/)
+})
+
+test('Core dispatches a Windows Job runner and keeps its target output on the runner carrier', {
+  skip: process.platform !== 'win32',
+  timeout: 30_000,
+}, async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'hoshiori-runner-test-'))
+  const args = [
+    ...(coreExe ? [] : [entry]),
+    '--', process.execPath, '-e',
+    'process.stdout.write(process.env.HOSHIORI_RUNNER_TEST + ":" + String(process.env.DSH_SUBPROCESS_RUNNER))',
+  ]
+  const child = spawn(coreExe ?? process.execPath, args, {
+    cwd: home,
+    env: { ...process.env, DSH_HOME: home, DSH_SUBPROCESS_RUNNER: 'windows', NODE_OPTIONS: '', NODE_PATH: '' },
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc', 'pipe', 'pipe', 'pipe'],
+  })
+  const closed = once(child, 'close')
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill()
+    await closed
+    await rm(home, { recursive: true, force: true })
+  })
+  const output = []
+  const bootstrap = []
+  const results = []
+  child.stdio[5].setEncoding('utf8').on('data', value => output.push(value))
+  child.stdout.setEncoding('utf8').on('data', value => bootstrap.push(value))
+  child.stdio[4].end()
+  child.stderr.resume()
+  child.stdio[6].resume()
+  child.on('message', value => results.push(value))
+  const targetEnvironment = Object.fromEntries(Object.entries(process.env)
+    .filter(([key, value]) => value !== undefined && key.toUpperCase() !== 'DSH_SUBPROCESS_RUNNER'))
+  await new Promise((resolve, reject) => {
+    child.send({ type: 'start', cwd: home, env: { ...targetEnvironment, HOSHIORI_RUNNER_TEST: 'managed' } },
+      error => error ? reject(error) : resolve())
+  })
+  assert.deepEqual(await closed, [0, null], JSON.stringify({ results, bootstrap }))
+  assert.deepEqual(results, [{ type: 'target-exit', exitCode: 0 }])
+  assert.equal(output.join(''), 'managed:undefined')
+  assert.deepEqual(bootstrap, [])
+  assert.deepEqual(await readdir(home), [])
+})

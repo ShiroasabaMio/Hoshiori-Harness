@@ -159,7 +159,7 @@ export function ConnectionSettingsPanel({
             ? <p className={css.fieldError}>{fieldErrors.token}</p>
             : (
               <p className={css.fieldHint}>
-                后端仅存储不可回读的校验值。留空保存会保留当前 Token；提交新值后输入框将自动清空，重启后生效。
+                留空会保留现有 Token。保存新 Token 后，QQ 监听会重新启动，请在协议端使用新 Token 重新连接。
               </p>
             )}
         </div>

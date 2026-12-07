@@ -10,7 +10,10 @@
   zh: 2cbbb538d1159066
 /llm-streaming/streamchunk-the-raw-protocol:
   en: a18fe401763efde4
-  zh: ef59a76d9c694654
+  zh: 3b5f19cb285a2579
+/llm-streaming/transport-dispatch:
+  en: 08881e129d5cbf8b
+  zh: d055f43e8b14e1ef
 /llm-streaming/compact-assistant-streams:
   en: ab4ea0563524a379
   zh: fb1ba6e5a69adef7
@@ -24,8 +27,8 @@
   en: f9dacddf34a48d66
   zh: 1a426c55909c081f
 /llm-streaming/resolvedretrypolicy:
-  en: cbab49d689311d4d
-  zh: 76246140eabaa55e
+  en: 2b6be18f8c456284
+  zh: d5efbb18dcee1d66
 /llm-streaming/appidentity-app-attribution:
   en: fbe63500e4eea1f9
   zh: ae55da1a7e22be3a

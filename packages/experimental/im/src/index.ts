@@ -271,22 +271,45 @@ export class ImService extends Service implements ImApi {
     }, this.config.retryIntervalMs)
   }
 
-  /** Replace operator rules for one bot for the lifetime of the calling plugin. */
-  registerBotSources(bot: string, rules: readonly ImSourceConfig[]): () => Promise<void> {
-    const scoped = this.ctx
-    const snapshot = rules.map(rule => ({ ...rule,
-      ...(rule.users === undefined ? {} : { users: [...rule.users] }),
-      ...(rule.chats === undefined ? {} : { chats: [...rule.chats] }),
-    }))
-    return scoped.effect(() => {
+  /**
+   * Own a bot's source rules for the lifetime of the calling plugin.
+   * @param bot - Bot identifier for every rule.
+   * @param rules - Initial admission rules.
+   * @returns A disposer with a replace method that validates and publishes a complete new ruleset.
+   */
+  registerBotSources(bot: string, rules: readonly ImSourceConfig[]): (() => Promise<void>) & {
+    replace(rules: readonly ImSourceConfig[]): void
+  } {
+    const publish = (next: readonly ImSourceConfig[]): ImSourceConfig[] => {
       const ids = new Set(this.activeSources().filter(source => source.bot !== bot).map(source => source.id))
-      if (!bot.trim() || this.ownedSources.has(bot) || snapshot.some((rule) => {
+      if (!bot.trim() || next.some((rule) => {
         if (rule.bot !== bot || !rule.id.trim() || ids.has(rule.id)) return true
         ids.add(rule.id)
         return false
       })) throw new ImError('configuration', 'Conflicting plugin-owned IM sources.')
+      const snapshot = next.map(rule => ({ ...rule,
+        ...(rule.users === undefined ? {} : { users: [...rule.users] }),
+        ...(rule.chats === undefined ? {} : { chats: [...rule.chats] }),
+      }))
       this.ownedSources.set(bot, snapshot)
-      return () => { this.ownedSources.delete(bot) }
+      return snapshot
+    }
+    let owned: ImSourceConfig[] | undefined
+    const dispose = this.ctx.effect(() => {
+      if (this.ownedSources.has(bot)) throw new ImError('configuration', 'Conflicting plugin-owned IM sources.')
+      owned = publish(rules)
+      return () => {
+        this.ownedSources.delete(bot)
+        owned = undefined
+      }
+    })
+    return Object.assign(dispose, {
+      replace: (next: readonly ImSourceConfig[]) => {
+        if (owned === undefined || this.ownedSources.get(bot) !== owned) {
+          throw new ImError('configuration', 'Plugin-owned IM source registration is inactive.')
+        }
+        owned = publish(next)
+      },
     })
   }
 

@@ -25,6 +25,7 @@ export type { SearchProviderPreset, ThirdPartySearchProviderKind } from './provi
 const providerEnum = z.enum(['none', 'tavily', 'bocha', 'brave', 'serper', 'exa', 'searxng', 'custom'])
 
 const persistedConfigSchema = z.strictObject({
+  enabled: z.boolean().default(true),
   provider: providerEnum.default('none'),
   baseUrl: z.string().trim().max(512).default(''),
   apiKeyEnv: z.string().trim().max(128).default(''),
@@ -38,6 +39,7 @@ export type HoshioriWebSearchStoredConfig = z.infer<typeof persistedConfigSchema
 
 /** Explicit non-defaulted PATCH schema so omitted fields never reset existing config. */
 export const webSearchConfigPatchSchema = z.strictObject({
+  enabled: z.boolean().optional(),
   provider: providerEnum.optional(),
   baseUrl: z.string().trim().max(512).optional(),
   apiKeyEnv: z.string().trim().max(128).optional(),
@@ -52,6 +54,7 @@ export const webSearchConfigPatchSchema = z.strictObject({
 export type HoshioriWebSearchConfigPatch = z.infer<typeof webSearchConfigPatchSchema>
 
 export interface HoshioriWebSearchPublicConfig {
+  readonly enabled: boolean
   readonly provider: ThirdPartySearchProviderKind
   readonly baseUrl: string
   readonly apiKeyEnv: string
@@ -170,6 +173,7 @@ export default class HoshioriWebSearchService extends Service {
   private readonly configPath: string
   private readonly secretPath: string
   private readonly fetchImpl: typeof fetch | undefined
+  private writes = Promise.resolve()
 
   constructor(ctx: Context, options: HoshioriWebSearchServiceOptions = {}) {
     super(ctx, 'hoshioriWebSearch')
@@ -258,7 +262,7 @@ export default class HoshioriWebSearchService extends Service {
   }
 
   isAvailable(): boolean {
-    if (this.config.provider === 'none') return false
+    if (!this.config.enabled || this.config.provider === 'none') return false
     if (this.effectiveBaseUrl().length === 0) return false
     const preset = getSearchPreset(this.config.provider)
     if (preset?.requiresApiKey) {
@@ -273,6 +277,7 @@ export default class HoshioriWebSearchService extends Service {
       providerId: 'hoshiori-web-search',
       available: this.isAvailable(),
       config: Object.freeze({
+        enabled: this.config.enabled,
         provider: this.config.provider,
         baseUrl: this.config.baseUrl,
         apiKeyEnv: this.config.apiKeyEnv,
@@ -287,11 +292,41 @@ export default class HoshioriWebSearchService extends Service {
     })
   }
 
-  async updateConfig(patch: HoshioriWebSearchConfigPatch): Promise<HoshioriWebSearchStatus> {
+  /**
+   * Apply an owner settings patch in save order.
+   * @param patch - Edited fields. Disabling preserves the configured endpoint and secret.
+   * @returns Saved provider status.
+   */
+  updateConfig(patch: HoshioriWebSearchConfigPatch): Promise<HoshioriWebSearchStatus> {
+    const save = this.writes.then(() => this.applyConfig(patch))
+    this.writes = save.then(() => undefined, () => undefined)
+    return save
+  }
+
+  private async applyConfig(patch: HoshioriWebSearchConfigPatch): Promise<HoshioriWebSearchStatus> {
     const clean = webSearchConfigPatchSchema.parse(patch)
     const prevBinding = normalizeEndpointKey(this.config.provider, this.config.baseUrl)
     const nextProvider = clean.provider ?? this.config.provider
     const nextBaseUrl = clean.baseUrl ?? this.config.baseUrl
+    if (nextBaseUrl.trim().length > 0) {
+      let parsedUrl: URL
+      try {
+        parsedUrl = new URL(nextBaseUrl.trim())
+      } catch {
+        throw new ZodError([{
+          code: 'custom',
+          path: ['baseUrl'],
+          message: '搜索接口地址必须是以 http:// 或 https:// 开头的合法 URL。',
+        }])
+      }
+      if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+        throw new ZodError([{
+          code: 'custom',
+          path: ['baseUrl'],
+          message: '搜索接口地址仅支持 http:// 或 https:// 协议。',
+        }])
+      }
+    }
     const nextBinding = normalizeEndpointKey(nextProvider, nextBaseUrl)
     const endpointChanged = prevBinding !== nextBinding
 
@@ -302,6 +337,7 @@ export default class HoshioriWebSearchService extends Service {
         : this.config.apiKeyEnv
 
     this.config = persistedConfigSchema.parse({
+      enabled: clean.enabled ?? this.config.enabled,
       provider: nextProvider,
       baseUrl: nextBaseUrl,
       apiKeyEnv: nextApiKeyEnv,
@@ -325,7 +361,7 @@ export default class HoshioriWebSearchService extends Service {
   }
 
   async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
-    if (this.config.provider === 'none') {
+    if (!this.config.enabled || this.config.provider === 'none') {
       throw new Error('尚未启用第三方联网搜索。')
     }
     const maxResults = Math.max(1, Math.min(20, request.maxResults ?? this.config.maxResults))

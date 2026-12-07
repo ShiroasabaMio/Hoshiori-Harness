@@ -21,6 +21,9 @@ export interface ChannelRhythmConfig {
   botAccountIds?: string[]
   groupJudgeProvider?: string
   groupJudgeModel?: string
+  groupActiveReplyProbability?: number
+  casualRewriteEnabled?: boolean
+  casualRewriteMinChars?: number
 }
 
 export interface ChannelConfig {
@@ -34,6 +37,8 @@ export interface ChannelConfig {
   }
   agentBinding: { profile: string; preset: string | null; provider: string | null; model: string | null; workingDirectory: string | null }
   rhythm?: ChannelRhythmConfig
+  hedging?: OneBotConfig['hedging']
+  pausedChats?: string[]
 }
 
 export class SettingsError extends Error {
@@ -81,6 +86,7 @@ function parseRhythm(value: unknown): ChannelRhythmConfig {
     'privateBatchWindowMs', 'privateBatchMaxMs', 'privateToolsEnabled', 'visionEnabled',
     'groupReplyMode', 'groupWakeNames', 'groupReplyCooldownSec', 'groupDailyReplyLimit',
     'groupQuoteReplyEnabled', 'botGuardEnabled', 'botAccountIds', 'groupJudgeProvider', 'groupJudgeModel',
+    'groupActiveReplyProbability', 'casualRewriteEnabled', 'casualRewriteMinChars',
   ], 'rhythm')
   const optStr = (v: unknown): v is string => typeof v === 'string' && v.length <= 128
   return {
@@ -112,11 +118,24 @@ function parseRhythm(value: unknown): ChannelRhythmConfig {
     ...(r.groupJudgeModel === undefined ? {} : {
       groupJudgeModel: required(r.groupJudgeModel, 'rhythm.groupJudgeModel', optStr).trim(),
     }),
+    ...(r.groupActiveReplyProbability === undefined ? {} : {
+      groupActiveReplyProbability: required(
+        r.groupActiveReplyProbability,
+        'rhythm.groupActiveReplyProbability',
+        intRange(0, 100),
+      ),
+    }),
+    ...(r.casualRewriteEnabled === undefined ? {} : {
+      casualRewriteEnabled: required(r.casualRewriteEnabled, 'rhythm.casualRewriteEnabled', bool),
+    }),
+    ...(r.casualRewriteMinChars === undefined ? {} : {
+      casualRewriteMinChars: required(r.casualRewriteMinChars, 'rhythm.casualRewriteMinChars', intRange(60, 1000)),
+    }),
   }
 }
 
 export function parseConfig(value: unknown): ChannelConfig {
-  const root = fields(value, ['connection', 'accessControl', 'agentBinding', 'rhythm'], 'config')
+  const root = fields(value, ['connection', 'accessControl', 'agentBinding', 'rhythm', 'hedging', 'pausedChats'], 'config')
   const c = fields(root.connection, ['enabled', 'host', 'port', 'websocketPath', 'selfId'], 'connection')
   const a = fields(root.accessControl, [
     'allowUserIds', 'allowGroupIds', 'privateMessageEnabled', 'groupMessageEnabled', 'groupTemporaryMessageEnabled',
@@ -143,6 +162,39 @@ export function parseConfig(value: unknown): ChannelConfig {
       workingDirectory: required(b.workingDirectory, 'agentBinding.workingDirectory', nullableText),
     },
     ...(root.rhythm === undefined ? {} : { rhythm: parseRhythm(root.rhythm) }),
+    ...(root.hedging === undefined ? {} : { hedging: parseHedging(root.hedging) }),
+    ...(root.pausedChats === undefined ? {} : { pausedChats: parsePausedChats(root.pausedChats) }),
+  }
+}
+
+/** Validate the complete list of QQ chats with automatic replies paused. */
+function parsePausedChats(input: unknown): string[] {
+  if (!Array.isArray(input) || input.length > 512
+    || !input.every(item => typeof item === 'string' && /^(?:friend|group):[1-9][0-9]{0,19}$/u.test(item))) {
+    throw new SettingsError('INVALID_INPUT', 'Expected up to 512 QQ chat identifiers.', 'pausedChats')
+  }
+  return [...new Set<string>(input)].sort()
+}
+
+function parseHedging(value: unknown): OneBotConfig['hedging'] {
+  const input = fields(value, ['enabled', 'waitSeconds', 'backups'], 'hedging')
+  if (!Array.isArray(input.backups) || input.backups.length > 12) {
+    throw new SettingsError('INVALID_INPUT', 'Supply up to twelve backup model routes.', 'hedging.backups')
+  }
+  const backups = input.backups.map((row, index) => {
+    const route = fields(row, ['provider', 'model'], `hedging.backups.${index}`)
+    return {
+      provider: required(route.provider, `hedging.backups.${index}.provider`, text),
+      model: required(route.model, `hedging.backups.${index}.model`, text),
+    }
+  })
+  if (new Set(backups.map(({ provider, model }) => JSON.stringify([provider, model]))).size !== backups.length) {
+    throw new SettingsError('INVALID_INPUT', 'Backup routes must be unique.', 'hedging.backups')
+  }
+  return {
+    enabled: required(input.enabled, 'hedging.enabled', bool),
+    waitSeconds: required(input.waitSeconds, 'hedging.waitSeconds', intRange(5, 120)),
+    backups,
   }
 }
 
@@ -209,7 +261,7 @@ export class ChannelSettings {
   }
 
   runtimeConfig(snapshot: Snapshot): OneBotConfig {
-    const { connection, accessControl, agentBinding, rhythm } = snapshot.config
+    const { connection, accessControl, agentBinding, rhythm, hedging, pausedChats } = snapshot.config
     const baseRhythm = this.bootstrap.rhythm
     const effectiveRhythm = rhythm ?? {
       ...baseRhythm,
@@ -231,6 +283,8 @@ export class ChannelSettings {
         groupTemporary: { ...this.bootstrap.sources.groupTemporary, enabled: accessControl.groupTemporaryMessageEnabled },
       },
       rhythm: effectiveRhythm,
+      hedging: hedging ?? this.bootstrap.hedging,
+      pausedChats: pausedChats ?? this.bootstrap.pausedChats,
     })
   }
 

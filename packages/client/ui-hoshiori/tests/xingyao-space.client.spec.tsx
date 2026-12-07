@@ -228,8 +228,8 @@ describe('XingyaoSpacePage', () => {
     expect(await screen.findByText('owner-primary')).toBeTruthy()
     expect(screen.getByText('浅羽 (QQ)')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: '认知模块' }))
-    expect(screen.getByText('memory')).toBeTruthy()
+    // Settings tabs (channels, memes, diagnostics, modules) now live in the unified Control Center
+    expect(screen.queryByRole('button', { name: '认知模块' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '陪伴模式' }))
     fireEvent.click(screen.getByRole('button', { name: '概览' }))
     expect(screen.getByRole('heading', { level: 1, name: '星织' })).toBeTruthy()

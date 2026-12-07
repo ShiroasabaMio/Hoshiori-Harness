@@ -3,10 +3,13 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write apps/hoshiori-desktop/README.md
 /hoshiori-for-windows:
-  en: be99b4ebe46f3e99
-  zh: 2beaf94092a04930
+  en: 156f9be710682db3
+  zh: 5960f9ad184658fe
+/hoshiori-for-windows/back-up-and-restore-data:
+  en: 2b344d5f4e82add9
+  zh: 2dc52e93251292f3
 /hoshiori-for-windows/build-and-debug:
-  en: ded233d28dc8b008
+  en: 56acf7eb9cacc86e
   zh: 02cef060f3535da8
 /hoshiori-for-windows/process-permissions:
   en: e8bf8ca510903789

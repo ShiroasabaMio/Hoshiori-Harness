@@ -3,9 +3,9 @@
  * for the Xingyao Diagnostics & Logs workbench.
  */
 
-import { appendFile, mkdir, stat, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Logger, type Context, type Exporter, type Message } from '@deepseek-ai/cordis'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 
@@ -251,6 +251,84 @@ export class UsageTelemetryTracker {
   private readonly recentCalls: TelemetryCallRecord[] = []
   private readonly byModel = new Map<string, MutableModelAggregate>()
   private nextId = 1
+  private persistPath: string | undefined
+  private persistTimer: ReturnType<typeof setTimeout> | undefined
+
+  /** Bind a JSON cache file and hydrate previously recorded calls & model aggregates. */
+  async attachPersistence(filePath: string): Promise<void> {
+    this.persistPath = filePath
+    try {
+      const raw = await readFile(filePath, 'utf8')
+      const parsed = JSON.parse(raw) as {
+        nextId?: unknown
+        recentCalls?: unknown
+        byModel?: unknown
+      }
+      if (Array.isArray(parsed.recentCalls)) {
+        this.recentCalls.length = 0
+        for (const item of parsed.recentCalls.slice(0, MAX_TELEMETRY_CALLS)) {
+          if (typeof item === 'object' && item !== null && typeof (item as { id?: unknown }).id === 'number') {
+            this.recentCalls.push(Object.freeze(item as TelemetryCallRecord))
+          }
+        }
+      }
+      if (Array.isArray(parsed.byModel)) {
+        this.byModel.clear()
+        for (const item of parsed.byModel) {
+          const agg = item as Partial<MutableModelAggregate> | null
+          if (agg && typeof agg.provider === 'string' && typeof agg.model === 'string' && typeof agg.callCount === 'number') {
+            this.byModel.set(`${agg.provider}::${agg.model}`, {
+              provider: agg.provider,
+              model: agg.model,
+              callCount: agg.callCount,
+              totalLatencyMs: Number(agg.totalLatencyMs ?? 0),
+              minLatencyMs: Number(agg.minLatencyMs ?? 0),
+              maxLatencyMs: Number(agg.maxLatencyMs ?? 0),
+              inputTokens: Number(agg.inputTokens ?? 0),
+              outputTokens: Number(agg.outputTokens ?? 0),
+              cacheReadTokens: Number(agg.cacheReadTokens ?? 0),
+              totalTokens: Number(agg.totalTokens ?? 0),
+              lastCallAt: Number(agg.lastCallAt ?? 0),
+            })
+          }
+        }
+      }
+      if (typeof parsed.nextId === 'number' && Number.isSafeInteger(parsed.nextId) && parsed.nextId > this.nextId) {
+        this.nextId = parsed.nextId
+      }
+    } catch {
+      // Missing or corrupted cache file starts fresh cleanly.
+    }
+  }
+
+  private schedulePersist(): void {
+    if (this.persistPath === undefined) return
+    if (this.persistTimer !== undefined) return
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = undefined
+      void this.flushPersistence()
+    }, 1_500)
+    this.persistTimer.unref()
+  }
+
+  async flushPersistence(): Promise<void> {
+    if (this.persistTimer !== undefined) {
+      clearTimeout(this.persistTimer)
+      this.persistTimer = undefined
+    }
+    if (this.persistPath === undefined) return
+    try {
+      await mkdir(dirname(this.persistPath), { recursive: true })
+      const payload = JSON.stringify({
+        nextId: this.nextId,
+        recentCalls: this.recentCalls,
+        byModel: Array.from(this.byModel.values()),
+      })
+      await writeFile(this.persistPath, payload, 'utf8')
+    } catch {
+      // Best-effort telemetry cache persistence.
+    }
+  }
 
   observeSessionEvent(
     sessionId: SessionId,
@@ -344,6 +422,7 @@ export class UsageTelemetryTracker {
         cacheReadTokens,
         totalTokens,
       )
+      this.schedulePersist()
     }
   }
 
@@ -398,6 +477,7 @@ export class UsageTelemetryTracker {
   clear(): void {
     this.recentCalls.length = 0
     this.byModel.clear()
+    void this.flushPersistence()
   }
 }
 
@@ -416,11 +496,25 @@ interface StreamableLlm {
   }>
 }
 
-/** Probe a single LLM provider/model endpoint for TTFT and total latency using official StreamChunk protocol. */
+/** Timeout and caller cancellation for an API probe batch. */
+export interface ApiPingOptions {
+  /** Per-target timeout in milliseconds. Zero disables the timer. Defaults to 60 seconds. */
+  readonly timeoutMs?: number | undefined
+  /** Cancels the active provider streams when the caller disconnects. */
+  readonly signal?: AbortSignal
+}
+
+/**
+ * Probe a single provider/model endpoint for first-text and total latency.
+ * @param ctx - Context offering the LLM service.
+ * @param target - Provider and model to query.
+ * @param options - Per-target timeout and caller cancellation.
+ * @returns Probe metrics or a sanitized failure.
+ */
 export async function pingLlmTarget(
   ctx: Context,
   target: ApiPingTarget,
-  timeoutMs = 15_000,
+  { timeoutMs = 60_000, signal }: ApiPingOptions = {},
 ): Promise<ApiPingResult> {
   const checkedAt = Date.now()
   const started = performance.now()
@@ -446,7 +540,12 @@ export async function pingLlmTarget(
   }
 
   const controller = new AbortController()
-  const timer = setTimeout(() => { controller.abort(new Error(`请求超时（>${Math.round(timeoutMs / 1000)}s）`)) }, timeoutMs)
+  const cancel = (): void => { controller.abort(signal?.reason) }
+  if (signal?.aborted) cancel()
+  else signal?.addEventListener('abort', cancel, { once: true })
+  const timeoutMessage = `请求超时（${timeoutMs / 1000} 秒）`
+  const timer = timeoutMs === 0 ? undefined : setTimeout(() => { controller.abort(new Error(timeoutMessage)) }, timeoutMs)
+  const abortMessage = (): string => signal?.aborted ? '请求已取消' : timeoutMessage
   let ttftMs: number | null = null
   const chunks: string[] = []
   let inputTokens: number | null = null
@@ -454,6 +553,7 @@ export async function pingLlmTarget(
   let streamError: string | null = null
 
   try {
+    controller.signal.throwIfAborted()
     for await (const chunk of llm.stream({
       provider: target.provider,
       model: target.model,
@@ -484,7 +584,7 @@ export async function pingLlmTarget(
         ttftMs,
         latencyMs,
         preview: '',
-        error: streamError ?? '请求超时或已取消',
+        error: controller.signal.aborted ? abortMessage() : streamError,
         inputTokens,
         outputTokens,
         checkedAt,
@@ -504,7 +604,7 @@ export async function pingLlmTarget(
     })
   } catch (error: unknown) {
     const latencyMs = Math.round(performance.now() - started)
-    const msg = error instanceof Error ? error.message : String(error)
+    const msg = controller.signal.aborted ? abortMessage() : error instanceof Error ? error.message : String(error)
     return Object.freeze({
       provider: target.provider,
       model: target.model,
@@ -519,5 +619,6 @@ export async function pingLlmTarget(
     })
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
   }
 }

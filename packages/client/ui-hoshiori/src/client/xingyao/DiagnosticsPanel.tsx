@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -19,16 +19,19 @@ import {
   SegmentedDistributionBar,
   TokenDonutChart,
 } from './VisualCharts.tsx'
+import { spaceZh } from './space-copy.ts'
 import channelCss from '../channels/CommunicationChannels.module.css'
 import css from './XingyaoSpace.module.css'
+import { QQActivityPanel } from './QQActivityPanel.tsx'
 
 export interface DiagnosticsPanelProps {
   t?: PropsLocale<'hoshiori'>['t']
   xingyaoApi: XingyaoApiClient
   onebotApi: OneBotApiClient
+  probeOnly?: boolean
 }
 
-type DiagNavId = 'logs' | 'ping' | 'telemetry'
+type DiagNavId = 'logs' | 'ping' | 'telemetry' | 'qq'
 
 function formatTimeMs(ms: number): string {
   const d = new Date(ms)
@@ -57,8 +60,8 @@ function channelLabel(ch: 'desktop' | 'qq_friend' | 'qq_group'): string {
  * polls only the visible tab with incremental `sinceId` log updates, prevents overlapping
  * requests, and pauses polling while the document is hidden.
  */
-export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelProps) {
-  const [activeNav, setActiveNav] = useState<DiagNavId>('logs')
+export function DiagnosticsPanel({ t, xingyaoApi, onebotApi, probeOnly = false }: DiagnosticsPanelProps) {
+  const [activeNav, setActiveNav] = useState<DiagNavId>(probeOnly ? 'ping' : 'logs')
   const [pageVisible, setPageVisible] = useState(() =>
     typeof document === 'undefined' ? true : document.visibilityState !== 'hidden',
   )
@@ -68,10 +71,17 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
   const [modelsByProvider, setModelsByProvider] = useState<Record<string, ModelOption[]>>({})
   const [selectedProvider, setSelectedProvider] = useState('')
   const [selectedModel, setSelectedModel] = useState('')
+  const timeoutId = useId()
+  const providerId = useId()
+  const modelId = useId()
+  const [timeoutSeconds, setTimeoutSeconds] = useState('')
   const [pinging, setPinging] = useState(false)
+  const pingRequest = useRef<AbortController | null>(null)
   const [pingResults, setPingResults] = useState<XingyaoApiPingResult[]>([])
   const [pingError, setPingError] = useState<string | null>(null)
-  const providersLoadedRef = useRef(false)
+  const [loadingCatalog, setLoadingCatalog] = useState(false)
+  const [catalogError, setCatalogError] = useState<string | null>(null)
+  const catalogRequest = useRef(0)
 
   // Section 02: Token & latency telemetry
   const [telemetry, setTelemetry] = useState<XingyaoTelemetryView | null>(null)
@@ -91,7 +101,11 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
 
   useEffect(() => {
     mountedRef.current = true
-    return () => { mountedRef.current = false }
+    return () => {
+      mountedRef.current = false
+      pingRequest.current?.abort()
+      pingRequest.current = null
+    }
   }, [])
 
   useEffect(() => {
@@ -103,36 +117,31 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
     return () => { document.removeEventListener('visibilitychange', handleVisibility) }
   }, [])
 
-  const loadModelsFor = useCallback(async (providerId: string): Promise<ModelOption[]> => {
-    const res = await onebotApi.getModels(providerId)
-    if (!mountedRef.current || !res.ok) return []
-    setModelsByProvider(prev => ({ ...prev, [providerId]: res.data.models }))
-    return res.data.models
+  const loadCatalog = useCallback(async (): Promise<void> => {
+    const request = ++catalogRequest.current
+    setLoadingCatalog(true)
+    setCatalogError(null)
+    const result = await onebotApi.getModels()
+    if (!mountedRef.current || request !== catalogRequest.current) return
+    if (!result.ok) {
+      setCatalogError(formatFriendlyErrorZh(result.error.message))
+      setLoadingCatalog(false)
+      return
+    }
+    const pairs = await Promise.all(result.data.providers.map(async ({ id }) => {
+      const models = await onebotApi.getModels(id)
+      return [id, models.ok ? models.data.models : []] as const
+    }))
+    if (!mountedRef.current || request !== catalogRequest.current) return
+    setProviders(result.data.providers)
+    setModelsByProvider(Object.fromEntries(pairs))
+    setLoadingCatalog(false)
   }, [onebotApi])
 
-  // Load providers & models lazily when entering the API probe tab
   useEffect(() => {
-    if (activeNav !== 'ping' || providersLoadedRef.current) return
-    providersLoadedRef.current = true
-    let active = true
-    void onebotApi.getModels().then((res) => {
-      if (!active || !mountedRef.current || !res.ok) return
-      setProviders(res.data.providers)
-      const first = res.data.providers[0]?.id ?? ''
-      if (first.length > 0) {
-        setSelectedProvider(prev => (prev.length > 0 ? prev : first))
-      }
-      for (const item of res.data.providers) {
-        void loadModelsFor(item.id).then((models) => {
-          if (!active || !mountedRef.current) return
-          if (item.id === first && models.length > 0) {
-            setSelectedModel(prev => (prev.length > 0 ? prev : (models[0]?.id ?? '')))
-          }
-        })
-      }
-    })
-    return () => { active = false }
-  }, [activeNav, onebotApi, loadModelsFor])
+    if (activeNav === 'ping') void loadCatalog()
+    return () => { catalogRequest.current += 1 }
+  }, [activeNav, loadCatalog])
 
   const fetchLogs = useCallback(async (incremental: boolean) => {
     if (!xingyaoApi.getRuntimeLogs) return
@@ -228,12 +237,24 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
   }, [autoRefresh, pageVisible, activeNav, refreshVisibleTab])
 
   const runPingTargets = async (targets: XingyaoApiPingTarget[]): Promise<void> => {
-    if (!xingyaoApi.pingApis || targets.length === 0) return
+    if (!xingyaoApi.pingApis || targets.length === 0 || pingRequest.current !== null) return
+    const timeout = timeoutSeconds.trim() === '' ? undefined : Number(timeoutSeconds)
+    if (timeout !== undefined && (!Number.isInteger(timeout) || timeout < 0 || timeout > 600)) {
+      setPingError(t?.('space.diagTimeoutInvalid') ?? spaceZh['space.diagTimeoutInvalid'])
+      return
+    }
+    const request = new AbortController()
+    pingRequest.current = request
     setPinging(true)
     setPingError(null)
-    const res = await xingyaoApi.pingApis(targets)
-    if (!mountedRef.current) return
+    const res = await xingyaoApi.pingApis(targets.slice(0, 10), {
+      ...(timeout !== undefined ? { timeoutMs: timeout * 1000 } : {}),
+      signal: request.signal,
+    })
+    if (!mountedRef.current || pingRequest.current !== request) return
+    pingRequest.current = null
     setPinging(false)
+    if (request.signal.aborted) return
     if (res.ok) {
       setPingResults((prev) => {
         const map = new Map(prev.map(item => [`${item.provider}::${item.model}`, item]))
@@ -261,8 +282,8 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
   }
 
   const handlePingSingle = (): void => {
-    const p = selectedProvider.trim()
-    const m = selectedModel.trim()
+    const p = probeProvider.trim()
+    const m = probeModel.trim()
     if (p.length === 0 || m.length === 0) {
       setPingError('请先选择模型提供商和具体模型。')
       return
@@ -278,10 +299,14 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
     void navigator.clipboard.writeText(text).then(() => {
       setCopiedNotice(true)
       window.setTimeout(() => { setCopiedNotice(false) }, 1800)
-    })
+    }).catch(() => {})
   }
 
-  const activeModels = selectedProvider.length > 0 ? (modelsByProvider[selectedProvider] ?? []) : []
+  const probeProvider = providers.some(provider => provider.id === selectedProvider) || providers.length === 0
+    ? selectedProvider : providers[0]?.id ?? ''
+  const activeModels = modelsByProvider[probeProvider] ?? []
+  const probeModel = activeModels.some(model => model.id === selectedModel) || activeModels.length === 0
+    ? selectedModel : activeModels[0]?.id ?? ''
   const totals = telemetry?.totals ?? {
     callCount: 0,
     avgLatencyMs: 0,
@@ -299,13 +324,14 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
   return (
     <div className={channelCss.workbenchMain}>
       {/* Compact in-content view switcher — keeps 640px first screen dedicated to the reading surface */}
-      <div className={css.diagViewBar}>
+      {!probeOnly && <div className={css.diagViewBar}>
         <div className={css.subtabBar} role="tablist" aria-label="诊断与日志目录">
           {(
             [
               { id: 'logs', label: labelLogs },
               { id: 'ping', label: labelPing },
               { id: 'telemetry', label: labelTelemetry },
+              { id: 'qq', label: t?.('space.qqActivity') ?? spaceZh['space.qqActivity'] },
             ] as const
           ).map(item => (
             <button
@@ -321,7 +347,7 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
           ))}
         </div>
 
-        {activeNav !== 'ping' && (
+        {activeNav !== 'ping' && activeNav !== 'qq' && (
           <div className={css.diagStatusEdge}>
             {!pageVisible
               ? <span className={channelCss.fieldHint}>{t ? t('space.diagPausedHidden') : '窗口隐藏已暂停'}</span>
@@ -331,6 +357,7 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
                   LIVE
                 </span>
               )}
+            <span className={channelCss.fieldHint}>{t ? t('space.diagAutoRefresh') : '自动刷新（2.5s）'}</span>
             <Switch
               checked={autoRefresh}
               label={t ? t('space.diagAutoRefresh') : '自动刷新（2.5s）'}
@@ -338,8 +365,9 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
             />
           </div>
         )}
-      </div>
+      </div>}
 
+      {activeNav === 'qq' && <QQActivityPanel t={t} api={onebotApi} xingyao={xingyaoApi} />}
       {/* View 1: Live Core Runtime Logs (Primary reading surface) */}
       {activeNav === 'logs' && (
         <section
@@ -450,18 +478,9 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
             {(!logsView || logsView.entries.length === 0)
               ? <div className={css.logEmpty}>{t ? t('space.diagLogEmpty') : '暂无匹配的运行日志。'}</div>
               : logsView.entries.map(entry => (
-                <div key={entry.id} className={css.logLine}>
+                <div key={entry.id} className={css.logLine} data-level={entry.level}>
                   <span className={css.logTime}>{formatTimeMs(entry.time)}</span>
-                  <span className={clsx(
-                    css.logLevel,
-                    entry.level === 'error' && css.logLevelError,
-                    entry.level === 'warn' && css.logLevelWarn,
-                    entry.level === 'info' && css.logLevelInfo,
-                    entry.level === 'debug' && css.logLevelDebug,
-                  )}
-                  >
-                    {entry.level.toUpperCase()}
-                  </span>
+                  <span className={css.logLevel}>{entry.level.toUpperCase()}</span>
                   <span className={css.logSource}>[{entry.source}]</span>
                   <span className={css.logText}>{entry.text}</span>
                 </div>
@@ -487,6 +506,14 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
             <div className={channelCss.badgeRow}>
               <button
                 type="button"
+                className={channelCss.buttonSecondary}
+                disabled={loadingCatalog || pinging}
+                onClick={() => { void loadCatalog() }}
+              >
+                {t?.('space.diagRefreshModels') ?? spaceZh['space.diagRefreshModels']}
+              </button>
+              <button
+                type="button"
                 className={channelCss.buttonPrimary}
                 disabled={pinging}
                 onClick={handlePingAll}
@@ -497,15 +524,15 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
           </div>
 
           <div className={channelCss.formGrid}>
-            <label className={channelCss.field} htmlFor="diag-ping-provider">
+            <label className={channelCss.field} htmlFor={providerId}>
               <span className={channelCss.label}>单独测速 · 提供商</span>
               {providers.length > 0
                 ? (
                   <select
-                    id="diag-ping-provider"
+                    id={providerId}
                     className={channelCss.select}
                     disabled={pinging}
-                    value={selectedProvider}
+                    value={probeProvider}
                     onChange={(e) => {
                       const next = e.target.value
                       setSelectedProvider(next)
@@ -520,7 +547,7 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
                 )
                 : (
                   <input
-                    id="diag-ping-provider"
+                    id={providerId}
                     className={channelCss.input}
                     disabled={pinging}
                     value={selectedProvider}
@@ -530,15 +557,15 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
                 )}
             </label>
 
-            <label className={channelCss.field} htmlFor="diag-ping-model">
+            <label className={channelCss.field} htmlFor={modelId}>
               <span className={channelCss.label}>单独测速 · 模型</span>
               {activeModels.length > 0
                 ? (
                   <select
-                    id="diag-ping-model"
+                    id={modelId}
                     className={channelCss.select}
                     disabled={pinging}
-                    value={selectedModel}
+                    value={probeModel}
                     onChange={(e) => { setSelectedModel(e.target.value) }}
                   >
                     {activeModels.map(m => (
@@ -548,7 +575,7 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
                 )
                 : (
                   <input
-                    id="diag-ping-model"
+                    id={modelId}
                     className={channelCss.input}
                     disabled={pinging}
                     value={selectedModel}
@@ -560,9 +587,31 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
           </div>
 
           <div className={channelCss.saveBar}>
-            <span className={channelCss.saveStatusText}>
-              单次测速超时阈值 15 秒；结果同步写入实时运行日志。
-            </span>
+            <label className={channelCss.field} htmlFor={timeoutId}>
+              <span className={channelCss.label}>{t?.('space.diagTimeout') ?? spaceZh['space.diagTimeout']}</span>
+              <input
+                id={timeoutId}
+                className={channelCss.input}
+                type="number"
+                min={0}
+                max={600}
+                step={1}
+                placeholder="60"
+                value={timeoutSeconds}
+                disabled={pinging}
+                onChange={(event) => { setTimeoutSeconds(event.target.value) }}
+              />
+              <span className={channelCss.fieldHint}>{t?.('space.diagTimeoutHint') ?? spaceZh['space.diagTimeoutHint']}</span>
+            </label>
+            {pinging && (
+              <button
+                type="button"
+                className={channelCss.buttonSecondary}
+                onClick={() => { pingRequest.current?.abort() }}
+              >
+                {t?.('space.diagCancelProbe') ?? spaceZh['space.diagCancelProbe']}
+              </button>
+            )}
             <button
               type="button"
               className={channelCss.buttonSecondary}
@@ -572,6 +621,8 @@ export function DiagnosticsPanel({ t, xingyaoApi, onebotApi }: DiagnosticsPanelP
               {pinging ? '测速中…' : '测当前选中模型'}
             </button>
           </div>
+
+          {catalogError !== null && <p className={channelCss.fieldError} role="alert">{catalogError}</p>}
 
           {pingError !== null && (
             <div className={clsx(channelCss.banner, channelCss.bannerError)} role="alert">

@@ -23,8 +23,14 @@ Edit Xingyao's identity and bind external channel addresses to relationships. Id
 
 Mount the service in a composition with agents, sessions, system prompt, and storage domain services. With a host connection, owner requests can read `status` and read or write `identity` and `relations` under `/api/hoshiori/xingyao/`. Writes use JSON with the editable identity fields or a single relation binding.
 
+The owner route `POST /api/hoshiori/xingyao/api-ping` measures first-text and total latency for up to ten provider/model targets. Omit `timeoutMs` for 60 seconds, send an integer from 1000 through 600000 for a per-target timeout, or send zero to disable the probe timer. Closing or cancelling the request aborts its active streams.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
+
+`GET /api/hoshiori/xingyao/module-usage` reports logical bytes for the built plug-in and data files assigned to each Hoshiori module in the active profile. The read-only result is cached for 30 seconds. An incomplete measurement reports the known byte count with `complete: false`.
+
+`GET` and `POST /api/hoshiori/xingyao/module-layout` read and replace the owner's tile order and manual sizes. Layouts survive restarts even when the desktop Core binds a new address.
 
 <details>
 <summary>Implementation</summary>

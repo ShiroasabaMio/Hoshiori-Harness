@@ -8,6 +8,9 @@
 export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, string>> = {
   'packages/experimental/hoshiori-memes': '@deepseek-ai/dsh-hoshiori-memes',
   'packages/experimental/hoshiori-onebot': '@deepseek-ai/dsh-hoshiori-onebot',
+  'packages/experimental/hoshiori-onebot-bridge': '@deepseek-ai/dsh-hoshiori-onebot-bridge',
+  'packages/experimental/hoshiori-video': '@deepseek-ai/dsh-hoshiori-video',
+  'packages/experimental/hoshiori-web-search': '@deepseek-ai/dsh-hoshiori-web-search',
   'packages/experimental/environment-local': '@deepseek-ai/dsh-environment-local',
   'packages/experimental/environment-ssh-config': '@deepseek-ai/dsh-environment-ssh-config',
   'packages/experimental/environment': '@deepseek-ai/dsh-environment',

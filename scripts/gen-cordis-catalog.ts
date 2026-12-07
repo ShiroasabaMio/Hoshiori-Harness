@@ -552,6 +552,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   DeepSeekLlmApiHeaderProvider: 'llm-streaming.md',
   DeepSeekLlmApiHeaderRequest: 'llm-streaming.md',
   LlmCallConfig: 'llm-streaming.md',
+  LlmStreamDispatch: 'llm-streaming.md',
   PiAiRequestHeaderContext: 'llm-streaming.md',
   PiAiProviderProfile: 'llm-streaming.md',
   PiAiProviderRegistration: 'llm-streaming.md',
@@ -1200,6 +1201,7 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  TurnAttribution: 'the Xingyao subject attribution event is owned by packages/experimental/xingyao-core/README.md',
   AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountRegistration: 'Plugins page account registration is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountsView: 'registered account stream item is owned by packages/client/ui-connector-account/README.md',

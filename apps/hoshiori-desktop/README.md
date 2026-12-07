@@ -8,6 +8,25 @@ Tauri 2 owns the WebView2 window, single instance, tray, desktop notifications a
 
 <a id="build-and-debug"></a>
 
+The [product map in Chinese](PRODUCT-MAP.md) lists user entry points, data ownership, and acceptance scope.
+
+<a id="profile-backup"></a>
+
+## Back up and restore data
+
+Quit Hoshiori from the tray before backing up a data home. The Core command `--profile-backup backup HOME ARCHIVE` stores the identity, presets, relationships, long-term memory, routing rules, module layout, profile, and QQ reminders in an encrypted file. Include `--with-credentials` to preserve model credentials and QQ settings recorded in the credential store.
+
+```powershell
+$env:HOSHIORI_BACKUP_PASSPHRASE = Read-Host 'Backup passphrase' -MaskInput
+try {
+  & $coreExe --profile-backup backup "$env:USERPROFILE\.hoshiori" "$env:USERPROFILE\hoshiori.backup" --with-credentials
+} finally {
+  Remove-Item Env:HOSHIORI_BACKUP_PASSPHRASE
+}
+```
+
+Set `HOSHIORI_BACKUP_PASSPHRASE` for the command and clear it afterward. Run `--profile-backup restore NEW_HOME ARCHIVE` with the same passphrase to restore into a new directory. Point `DSH_HOME` at the new directory to verify the restored profile. From a checkout, run `node apps/hoshiori-desktop/scripts/profile-backup.mjs` with the same backup or restore arguments.
+
 ## Build and debug
 
 Use Windows x64 with Visual Studio C++ Build Tools, a Windows SDK, Rust with the MSVC target, WebView2, and the Node and pnpm versions from the root manifest. From the repository root:
@@ -24,6 +43,8 @@ pnpm --filter @deepseek-ai/hoshiori-desktop run bundle
 ```
 
 Debug builds enable the embedded WebView2 developer tools. Use the tray to open the Core log directory or send a Windows notification. The installer appears under `src-tauri/target/release/bundle/nsis`. It carries a pinned Node runtime. The packaging script tests the deployed Core outside the source checkout using that runtime before it builds the installer. `pnpm --filter @deepseek-ai/hoshiori-desktop test` tests the built Core against an isolated data home. Root `start:web` and `dev:web` are internal UI development commands. The platform-specific DSH packaging commands still belong to the upstream app.
+
+The Core regression suite also launches the executable in Windows Job runner mode, validates the runner IPC, and reads output from its managed subprocess.
 
 On Windows, Tauri can use an installed NSIS compiler. If its automatic NSIS preparation fails with Windows error 17, set `NSIS_PATH` to the directory containing `makensis.exe` and rerun packaging.
 

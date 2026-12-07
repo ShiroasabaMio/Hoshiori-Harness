@@ -3,6 +3,8 @@
  * supports Tavily, Bocha (博查), Brave, Serper, Exa, SearXNG, and custom JSON endpoints.
  */
 import { useCallback, useEffect, useState } from 'react'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import clsx from 'clsx'
 import css from '../channels/CommunicationChannels.module.css'
 import { formatFriendlyErrorZh } from '../error-i18n.ts'
@@ -19,6 +21,7 @@ interface SearchPreset {
 }
 
 interface SearchPublicConfig {
+  readonly enabled: boolean
   readonly provider: ProviderKind
   readonly baseUrl: string
   readonly apiKeyEnv: string
@@ -30,7 +33,7 @@ interface SearchPublicConfig {
   readonly timeoutMs: number
 }
 
-interface SearchStatus {
+export interface SearchStatus {
   readonly providerId: string
   readonly available: boolean
   readonly config: SearchPublicConfig
@@ -52,9 +55,10 @@ interface Envelope<T> {
   readonly error?: { readonly code?: string; readonly message?: string }
 }
 
-const API_BASE = '/api/hoshiori/web-search'
+export const WEB_SEARCH_API_BASE = '/api/hoshiori/web-search'
 
-export function WebSearchSettingsPanel() {
+export function WebSearchSettingsPanel({ t, onSaved }: PropsLocale<'hoshiori'> & { onSaved?: () => void }) {
+  const [enabled, setEnabled] = useState(true)
   const [status, setStatus] = useState<SearchStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [unavailable, setUnavailable] = useState(false)
@@ -75,6 +79,7 @@ export function WebSearchSettingsPanel() {
 
   const hydrate = useCallback((next: SearchStatus) => {
     setStatus(next)
+    setEnabled(next.config.enabled !== false)
     setProvider(next.config.provider)
     setBaseUrl(next.config.baseUrl)
     setApiKeyEnv(next.config.apiKeyEnv)
@@ -87,7 +92,7 @@ export function WebSearchSettingsPanel() {
   const load = useCallback(async () => {
     setLoadError(null)
     try {
-      const resp = await fetch(`${API_BASE}/status`, { cache: 'no-store' })
+      const resp = await fetch(`${WEB_SEARCH_API_BASE}/status`, { cache: 'no-store' })
       if (resp.status === 404) {
         setUnavailable(true)
         setLoading(false)
@@ -121,6 +126,7 @@ export function WebSearchSettingsPanel() {
     try {
       const payload: Record<string, unknown> = {
         provider,
+        enabled,
         baseUrl: baseUrl.trim(),
         apiKeyEnv: apiKeyEnv.trim(),
         customMethod,
@@ -129,7 +135,7 @@ export function WebSearchSettingsPanel() {
         ...(clearApiKey ? { clearApiKey: true } : {}),
         ...(!clearApiKey && apiKey.trim().length > 0 ? { apiKey: apiKey.trim() } : {}),
       }
-      const resp = await fetch(`${API_BASE}/config`, {
+      const resp = await fetch(`${WEB_SEARCH_API_BASE}/config`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -137,6 +143,7 @@ export function WebSearchSettingsPanel() {
       const body = (await resp.json().catch(() => null)) as Envelope<SearchStatus> | null
       if (resp.ok && body?.ok && body.data) {
         hydrate(body.data)
+        onSaved?.()
         setFeedback({
           kind: 'success',
           message: clearApiKey
@@ -159,7 +166,7 @@ export function WebSearchSettingsPanel() {
     setTesting(true)
     setFeedback(null)
     try {
-      const resp = await fetch(`${API_BASE}/test`, {
+      const resp = await fetch(`${WEB_SEARCH_API_BASE}/test`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: testQuery.trim() || 'DeepSeek' }),
@@ -188,7 +195,8 @@ export function WebSearchSettingsPanel() {
     }
   }
 
-  if (unavailable || loading) return null
+  if (loading) return <p role="status">{t('space.loading')}</p>
+  if (unavailable) return <p role="status">{t('space.moduleUnconfigured')}</p>
   if (!status) {
     return (
       <section className={css.card} aria-label="第三方联网搜索">
@@ -213,6 +221,15 @@ export function WebSearchSettingsPanel() {
           <p className={css.cardDescription}>
             为非 DeepSeek 模型（如 Gemini / 中转站）提供原生 `web_search` 联网能力；支持 Tavily、博查、Brave、Serper、Exa、SearXNG 与自定义接口。
           </p>
+        </div>
+        <div className={css.badgeRow}>
+          <span className={css.fieldHint}>{t('space.moduleEnable')}</span>
+          <Switch
+            label={t('space.moduleSwitchLabel', { title: t('space.webSearchSettings'), action: t('space.moduleEnable') })}
+            checked={enabled}
+            disabled={saving || testing}
+            onChange={setEnabled}
+          />
         </div>
         <span className={clsx(css.badge, status.available ? css.badgeSuccess : css.badgeIdle)}>
           <span className={css.badgeDot} />
@@ -339,30 +356,32 @@ export function WebSearchSettingsPanel() {
         </div>
       )}
 
-      <div className={css.actions}>
-        <button
-          type="button"
-          className={css.buttonPrimary}
-          disabled={saving || testing}
-          onClick={() => { void handleSave(false) }}
-        >
-          {saving ? '保存中…' : '保存联网搜索配置'}
-        </button>
-        {status.config.hasApiKey && (
+      <div className={css.searchActions}>
+        <div className={css.searchActionGroup}>
           <button
             type="button"
-            className={css.buttonSecondary}
+            className={css.buttonPrimary}
             disabled={saving || testing}
-            onClick={() => { void handleSave(true) }}
+            onClick={() => { void handleSave(false) }}
           >
-            清除已存密钥
+            {saving ? '保存中…' : '保存联网搜索配置'}
           </button>
-        )}
+          {status.config.hasApiKey && (
+            <button
+              type="button"
+              className={css.buttonSecondary}
+              disabled={saving || testing}
+              onClick={() => { void handleSave(true) }}
+            >
+              清除已存密钥
+            </button>
+          )}
+        </div>
         {provider !== 'none' && (
-          <>
+          <div className={css.searchActionGroup}>
             <input
               className={css.input}
-              style={{ maxWidth: '180px' }}
+              aria-label="测试关键词"
               type="text"
               value={testQuery}
               placeholder="测试关键词"
@@ -371,12 +390,12 @@ export function WebSearchSettingsPanel() {
             <button
               type="button"
               className={css.buttonSecondary}
-              disabled={saving || testing}
+              disabled={saving || testing || status.config.enabled === false}
               onClick={() => { void handleTest() }}
             >
               {testing ? '测试中…' : '一键测试搜索'}
             </button>
-          </>
+          </div>
         )}
       </div>
     </section>

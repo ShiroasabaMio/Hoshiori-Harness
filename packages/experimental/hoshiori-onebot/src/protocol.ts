@@ -6,6 +6,21 @@ export interface OneBotImageSegment {
   summary?: string
 }
 
+/** A bounded video segment accepted from OneBot 11 (`video` segment). */
+export interface OneBotVideoSegment {
+  file?: string
+  url?: string
+  name?: string
+}
+
+/** A bounded named TXT attachment accepted from the bridge. */
+export interface OneBotTextFile {
+  name: string
+  id?: string
+  url?: string
+  bus?: number
+}
+
 export interface OneBotMessage {
   source: SourceKind
   userId: string
@@ -18,10 +33,102 @@ export interface OneBotMessage {
   chatId: string
   mentionsSelf?: boolean
   images?: OneBotImageSegment[]
+  videos?: OneBotVideoSegment[]
+  files?: OneBotTextFile[]
 }
 
 export function object(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+}
+
+function cleanCardField(value: unknown, maxLen: number): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const collapsed = value.replace(/[\u0000-\u001f]+/gu, ' ').trim()
+  if (!collapsed) return undefined
+  return collapsed.length > maxLen ? `${collapsed.slice(0, maxLen - 1)}…` : collapsed
+}
+
+function pickHttpCardUrl(...values: unknown[]): string | undefined {
+  for (const value of values) {
+    if (typeof value !== 'string') continue
+    const trimmed = value.trim()
+    if (/^https?:\/\/\S+$/iu.test(trimmed) && trimmed.length <= 256) return trimmed
+  }
+  return undefined
+}
+
+/**
+ * Extract a concise, safe summary from a OneBot `json` card segment (such as
+ * Bilibili, Douyin, Xiaohongshu mini-program or link share cards).
+ * @param rawData - Raw `segment.data.data` JSON string or parsed object.
+ * @returns Human-readable card tag, or undefined when the payload is not a recognizable card.
+ */
+export function parseJsonCardSummary(rawData: unknown): string | undefined {
+  let root: Record<string, unknown> | undefined
+  if (typeof rawData === 'string') {
+    if (rawData.length === 0 || rawData.length > 32_768) return undefined
+    try {
+      root = object(JSON.parse(rawData))
+    } catch (_invalidJson) {
+      return undefined
+    }
+  } else {
+    root = object(rawData)
+  }
+  if (root === undefined) return undefined
+
+  const meta = object(root.meta)
+  const detail = object(meta?.detail_1)
+  const news = object(meta?.news)
+  const music = object(meta?.music)
+  const container = detail ?? news ?? music
+
+  const platform = cleanCardField(
+    detail?.title ?? news?.tag ?? music?.tag ?? root.desc,
+    40,
+  )
+  const title = cleanCardField(
+    detail?.desc ?? news?.title ?? music?.title ?? root.prompt,
+    140,
+  )
+  const extraDesc = cleanCardField(
+    detail === undefined ? (news?.desc ?? music?.desc) : undefined,
+    100,
+  )
+  const url = pickHttpCardUrl(
+    container?.qqdocurl,
+    container?.jumpUrl,
+    container?.url,
+    container?.musicUrl,
+  )
+
+  const segments: string[] = []
+  if (platform) segments.push(platform)
+  if (title && title !== platform) segments.push(`标题: ${title}`)
+  if (extraDesc && extraDesc !== title) segments.push(extraDesc)
+  if (url) segments.push(`链接: ${url}`)
+  if (segments.length === 0) return undefined
+  return `[分享卡片: ${segments.join(' | ')}]`
+}
+
+/**
+ * Parse a text-file segment without treating any path as a local file.
+ * @param value - Wire message segment.
+ * @returns One TXT reference, if advertised by this segment.
+ */
+export function textFile(value: unknown): OneBotTextFile | undefined {
+  const segment = object(value)
+  const data = object(segment?.data)
+  if (segment?.type !== 'file' || !data) return
+  const rawName = data.name ?? data.file_name
+  if (typeof rawName !== 'string') return
+  const name = rawName.split(/[\\/]/u).at(-1)?.trim()
+  if (!name || name.length > 150 || !/\.txt$/iu.test(name) || /[\u0000-\u001f]/u.test(name)) return
+  const rawId = data.file_id ?? data.id
+  const id = typeof rawId === 'string' && rawId.length <= 512 ? rawId : undefined
+  const url = typeof data.url === 'string' && data.url.length <= 60_000 ? data.url : undefined
+  const bus = Number(data.busid)
+  return { name, ...(id ? { id } : {}), ...(url ? { url } : {}), ...(Number.isSafeInteger(bus) && bus >= 0 ? { bus } : {}) }
 }
 
 /** Classify the wire event before applying any deployment policy. */
@@ -43,6 +150,8 @@ export function decode(event: Record<string, unknown>, selfId: string): OneBotMe
   if (!Array.isArray(event.message) || event.message.length === 0) return
   const parts: string[] = []
   const images: OneBotImageSegment[] = []
+  const videos: OneBotVideoSegment[] = []
+  const files: OneBotTextFile[] = []
   let mentionsSelf = false
   let replyToMessageId: string | undefined
   for (const value of event.message) {
@@ -89,7 +198,18 @@ export function decode(event: Record<string, unknown>, selfId: string): OneBotMe
       continue
     }
     if (segment?.type === 'video') {
-      parts.push('[视频]')
+      const url = typeof data?.url === 'string' && data.url.trim() && data.url.length <= 60_000 ? data.url.trim() : undefined
+      const file = typeof data?.file === 'string' && data.file.trim() && data.file.length <= 4096 ? data.file.trim() : undefined
+      const rawName = data?.name ?? data?.file_name
+      const name = typeof rawName === 'string' && rawName.trim() ? rawName.split(/[\\/]/u).at(-1)?.trim().slice(0, 150) : undefined
+      if ((url !== undefined || file !== undefined) && videos.length < 2) {
+        videos.push({
+          ...(file === undefined ? {} : { file }),
+          ...(url === undefined ? {} : { url }),
+          ...(name === undefined ? {} : { name }),
+        })
+      }
+      parts.push(name ? `[视频:${name}]` : '[视频]')
       continue
     }
     if (segment?.type === 'forward') {
@@ -97,10 +217,16 @@ export function decode(event: Record<string, unknown>, selfId: string): OneBotMe
       continue
     }
     if (segment?.type === 'file') {
-      parts.push('[文件]')
+      const file = textFile(value)
+      if (file !== undefined && files.length < 3) files.push(file)
+      parts.push(file === undefined ? '[文件]' : `[TXT: ${file.name}]`)
       continue
     }
-    if (segment?.type === 'json' || segment?.type === 'xml') {
+    if (segment?.type === 'json') {
+      parts.push(parseJsonCardSummary(data?.data) ?? '[卡片消息]')
+      continue
+    }
+    if (segment?.type === 'xml') {
       parts.push('[卡片消息]')
       continue
     }
@@ -133,13 +259,15 @@ export function decode(event: Record<string, unknown>, selfId: string): OneBotMe
     chatId,
     ...(mentionsSelf ? { mentionsSelf: true } : {}),
     ...(images.length > 0 ? { images } : {}),
+    ...(videos.length > 0 ? { videos } : {}),
+    ...(files.length > 0 ? { files } : {}),
   }
 }
 
 /** Apply the source-specific allowlists. Allowlisted groups accept all non-self group members. */
 export function allowed(config: OneBotConfig, source: SourceKind, user: string, group?: string): boolean {
   const policy = config.sources[source]
-  if (!policy.enabled || user === config.selfId) return false
+  if (config.enabled === false || !policy.enabled || user === config.selfId) return false
   if (source === 'group') return group !== undefined && policy.allowGroupIds.includes(group)
   return policy.allowUserIds.includes(user)
     && (source === 'friend' || (group !== undefined && policy.allowGroupIds.includes(group)))

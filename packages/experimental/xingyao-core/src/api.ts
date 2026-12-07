@@ -2,10 +2,14 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { ConnectionFetchMethod, HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import { ZodError, z } from 'zod'
-import { identityInput, personaPresetActionInput, relationInput, sessionRouteActionInput } from './domains.ts'
+import { identityInput, moduleLayoutInput, personaPresetActionInput, relationInput, sessionRouteActionInput } from './domains.ts'
 import type { RuntimeLogLevel } from './diagnostics.ts'
 import type XingyaoService from './index.ts'
+import { createModuleUsage } from './module-usage.ts'
+import type {} from '@deepseek-ai/dsh-app-boot'
 
 const clearActionInput = z.strictObject({ action: z.literal('clear') })
 const apiPingInput = z.strictObject({
@@ -13,6 +17,7 @@ const apiPingInput = z.strictObject({
     provider: z.string().trim().min(1).max(128),
     model: z.string().trim().min(1).max(128),
   })).min(1).max(10),
+  timeoutMs: z.union([z.literal(0), z.number().int().min(1_000).max(600_000)]).optional(),
 })
 
 const BASE = '/api/hoshiori/xingyao'
@@ -53,6 +58,11 @@ export function registerXingyaoApi(ctx: Context, connection: HostConnectionHandl
     })
   }
   route('status', ['GET'], () => service.getStatus())
+  const profile = ctx.get('profileContext')
+  if (profile !== undefined) route('module-usage', ['GET'], createModuleUsage(profile))
+  route('module-layout', ['GET', 'POST'], async request => request.method === 'GET'
+    ? service.getModuleLayout()
+    : service.updateModuleLayout(moduleLayoutInput.parse(await request.json())))
   route('identity', ['GET', 'POST'], async request => request.method === 'GET'
     ? service.getIdentity()
     : service.updateIdentity(identityInput.parse(await request.json())))
@@ -65,6 +75,10 @@ export function registerXingyaoApi(ctx: Context, connection: HostConnectionHandl
   route('session-routes', ['GET', 'POST'], async request => request.method === 'GET'
     ? service.getSessionRoutes()
     : service.applySessionRouteAction(sessionRouteActionInput.parse(await request.json())))
+  route('session-settings', ['GET'], (request) => {
+    const id = z.string().min(1).max(128).parse(new URL(request.url).searchParams.get('session'))
+    return service.inspectSessionSettings(brandString<SessionId>(id))
+  })
   route('logs', ['GET', 'POST'], async (request) => {
     if (request.method === 'POST') {
       clearActionInput.parse(await request.json())
@@ -95,6 +109,6 @@ export function registerXingyaoApi(ctx: Context, connection: HostConnectionHandl
   })
   route('api-ping', ['POST'], async (request) => {
     const parsed = apiPingInput.parse(await request.json())
-    return service.pingApiTargets(parsed.targets)
+    return service.pingApiTargets(parsed.targets, { timeoutMs: parsed.timeoutMs, signal: request.signal })
   })
 }

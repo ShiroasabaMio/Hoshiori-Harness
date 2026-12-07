@@ -1,16 +1,17 @@
 {
   "name": "@deepseek-ai/hoshiori-desktop",
-  "version": "0.3.0",
+  "version": "0.3.8",
   "private": true,
   "type": "module",
   "files": [
     "core.mjs",
+    "scripts/profile-backup.mjs",
     "desktop.patch.yml"
   ],
   "scripts": {
     "dev": "tsx scripts/desktop.ts dev",
     "build": "tsx scripts/desktop.ts build",
-    "test": "node --test tests/core.test.mjs",
+    "test": "node --test tests/core.test.mjs tests/profile-backup.test.mjs",
     "start": "tsx scripts/desktop.ts start",
     "bundle": "tsx scripts/desktop.ts bundle"
   },
@@ -104,6 +105,7 @@
     "@deepseek-ai/dsh-storage-domain": "workspace:*",
     "@deepseek-ai/dsh-subagent": "workspace:*",
     "@deepseek-ai/dsh-subprocess": "workspace:*",
+    "@deepseek-ai/dsh-subprocess-local": "workspace:*",
     "@deepseek-ai/dsh-system-prompt": "workspace:*",
     "@deepseek-ai/dsh-terminal": "workspace:*",
     "@deepseek-ai/dsh-text-to-speech": "workspace:*",

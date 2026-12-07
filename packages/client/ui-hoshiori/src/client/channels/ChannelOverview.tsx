@@ -1,6 +1,4 @@
 import {
-  IconChevronDownOutlineRegular,
-  IconChevronRightOutlineRegular,
   IconLinkOutlineRegular,
   IconRefreshOutlineRegular,
   Switch,
@@ -12,11 +10,9 @@ import css from './CommunicationChannels.module.css'
 export interface ChannelOverviewProps {
   config: OneBotConfig
   runtime: RuntimeStatus
-  expanded: boolean
   refreshing: boolean
   busy: boolean
   onToggleEnabled: (enabled: boolean) => void
-  onToggleExpanded: () => void
   onRefreshStatus: () => void
 }
 
@@ -27,11 +23,9 @@ export interface ChannelOverviewProps {
 export function ChannelOverview({
   config,
   runtime,
-  expanded,
   refreshing,
   busy,
   onToggleEnabled,
-  onToggleExpanded,
   onRefreshStatus,
 }: ChannelOverviewProps) {
   const displayQq = runtime.selfId ?? config.connection.selfId ?? '未配置'
@@ -56,6 +50,7 @@ export function ChannelOverview({
         </div>
 
         <div className={css.headerActions}>
+          <span className={css.fieldHint}>启用 OneBot 11 渠道</span>
           <Switch
             checked={config.connection.enabled}
             disabled={busy}
@@ -70,15 +65,6 @@ export function ChannelOverview({
           >
             <IconRefreshOutlineRegular size={14} />
             <span>{refreshing ? '刷新中…' : '刷新状态'}</span>
-          </button>
-          <button
-            type="button"
-            className={css.buttonPrimary}
-            aria-expanded={expanded}
-            onClick={onToggleExpanded}
-          >
-            <span>{expanded ? '收起配置' : '进入配置'}</span>
-            {expanded ? <IconChevronDownOutlineRegular size={14} /> : <IconChevronRightOutlineRegular size={14} />}
           </button>
         </div>
       </div>

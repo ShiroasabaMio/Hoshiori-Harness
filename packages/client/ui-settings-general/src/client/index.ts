@@ -200,8 +200,16 @@ export function apply(ctx: ClientContext): void {
   let rows: readonly SettingsSectionRow[] = []
   let onboardingVersion = -1
   let onboardingSteps: readonly SettingsOnboardingStep[] = []
+  const openUnifiedSettings = (sectionId?: string): boolean => {
+    if (!ctx.slots.entries('main').some(entry => entry.options.key === 'hoshiori-settings')) return false
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('hoshiori:open-settings-section', { detail: sectionId }))
+    }
+    return true
+  }
   const shellInjected = (): SettingsRootInjected => ({
     hoshioriDesktop: '__HOSHIORI_DESKTOP__' in globalThis,
+    openUnifiedSettings,
     openDesktopUpdate: () => { desktopUpdate.open() },
     reconnect: () => { connection.reconnect() },
     hooks: {
@@ -274,7 +282,7 @@ export function apply(ctx: ClientContext): void {
           if (modal !== null && modal !== 'settings') return { status: 'blocked', reason: 'modal' }
           return { status: 'handled', run: () => {
             if (modal === 'settings') closeTopModal(document)
-            else shellInstance.actions.open()
+            else if (!openUnifiedSettings()) shellInstance.actions.open()
           } }
         },
       })

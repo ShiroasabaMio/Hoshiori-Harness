@@ -28,11 +28,15 @@ export interface GroupReplyGateOptions {
   readonly botMaxReplies?: number
   /** Quiet window (ms) after which a bot account's reply counter resets. Defaults to 10 minutes. */
   readonly botIdleResetMs?: number
+  /** Active-mode reply probability in percent (0–100). Defaults to `100`. */
+  readonly activeReplyProbability?: number
+  /** Optional random generator seam `[0, 1)` for deterministic tests. */
+  readonly random?: () => number
 }
 
 export interface GroupGateDecision {
   readonly allowed: boolean
-  readonly reason: 'mention' | 'wake-name' | 'active' | 'silent-listen' | 'cooldown' | 'daily-limit' | 'bot-guard'
+  readonly reason: 'mention' | 'wake-name' | 'active' | 'silent-listen' | 'cooldown' | 'daily-limit' | 'bot-guard' | 'probability-skip'
 }
 
 interface GroupCounter {
@@ -59,19 +63,29 @@ function localDayKey(timestamp: number): string {
 
 /** Stateful per-group gate controlling when a group message triggers an LLM turn. */
 export class GroupReplyGate {
-  private readonly mode: GroupReplyMode
-  private readonly wakeNames: readonly string[]
-  private readonly replyCooldownMs: number
-  private readonly dailyReplyLimit: number
-  private readonly botGuardEnabled: boolean
-  private readonly botAccountIds: ReadonlySet<string>
-  private readonly botMaxReplies: number
-  private readonly botIdleResetMs: number
+  private mode!: GroupReplyMode
+  private wakeNames!: readonly string[]
+  private replyCooldownMs!: number
+  private dailyReplyLimit!: number
+  private botGuardEnabled!: boolean
+  private botAccountIds!: ReadonlySet<string>
+  private botMaxReplies!: number
+  private botIdleResetMs!: number
+  private activeReplyProbability!: number
+  private randomFn!: () => number
   private readonly counters = new Map<string, GroupCounter>()
   private readonly botCounters = new Map<string, BotCounter>()
   private readonly activeReservations = new Map<string, number>()
 
   constructor(options: GroupReplyGateOptions = {}) {
+    this.configure(options)
+  }
+
+  /**
+   * Apply reply policy while retaining counters and in-flight reservations.
+   * @param options - New group reply options.
+   */
+  configure(options: GroupReplyGateOptions): void {
     this.mode = options.mode ?? 'mention_only'
     this.wakeNames = (options.wakeNames ?? DEFAULT_WAKE_NAMES)
       .map(name => name.trim().toLowerCase())
@@ -82,6 +96,9 @@ export class GroupReplyGate {
     this.botAccountIds = new Set((options.botAccountIds ?? []).map(id => id.trim()).filter(Boolean))
     this.botMaxReplies = Math.max(0, options.botMaxReplies ?? DEFAULT_BOT_MAX_REPLIES)
     this.botIdleResetMs = Math.max(1_000, options.botIdleResetMs ?? DEFAULT_BOT_IDLE_RESET_MS)
+    const prob = options.activeReplyProbability ?? 100
+    this.activeReplyProbability = Math.max(0, Math.min(100, Math.round(prob)))
+    this.randomFn = options.random ?? Math.random
   }
 
   /** Decide whether an inbound group message should trigger a model reply. */
@@ -121,6 +138,12 @@ export class GroupReplyGate {
     }
     if (this.dailyReplyLimit > 0 && todayCount + pendingActive >= this.dailyReplyLimit) {
       return { allowed: false, reason: 'daily-limit' }
+    }
+    if (this.activeReplyProbability <= 0) {
+      return { allowed: false, reason: 'probability-skip' }
+    }
+    if (this.activeReplyProbability < 100 && this.randomFn() * 100 >= this.activeReplyProbability) {
+      return { allowed: false, reason: 'probability-skip' }
     }
     return { allowed: true, reason: 'active' }
   }
@@ -262,7 +285,9 @@ export const GROUP_READONLY_TOOL_ALLOWLIST: readonly string[] = Object.freeze([
   'web_search',
   'web_fetch',
   'im_read_image',
+  'watch_video',
   'im_history',
+  'im_user_info',
 ])
 
 const GROUP_ALLOWLIST_SET = new Set<string>(GROUP_READONLY_TOOL_ALLOWLIST)
